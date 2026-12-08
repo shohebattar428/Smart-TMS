@@ -1,0 +1,84 @@
+<header class="tms-topbar d-flex align-items-center justify-content-between gap-2 no-print">
+  <div class="d-flex align-items-center gap-2">
+    <button id="sidebarToggleBtn" class="btn btn-outline-secondary btn-sm d-lg-none" type="button" aria-label="Toggle Menu">
+      <i class="bi bi-list fs-5"></i>
+    </button>
+    <div>
+      <span class="fw-semibold text-dark d-none d-sm-inline">{% block topbar_title %}Smart Transport Management System{% endblock %}</span>
+      {% if active_organization %}
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-sm-2">
+          <i class="bi bi-building"></i> {{ active_organization.name }}
+        </span>
+      {% elif user.is_super_admin %}
+        <span class="badge bg-secondary-subtle text-secondary border ms-sm-2">All Organizations</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="d-flex align-items-center gap-3">
+    {% if user.is_super_admin and all_organizations %}
+    <form method="post" action="{% url 'organizations:switch' %}" class="d-none d-md-flex align-items-center gap-1">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <select name="organization_id" class="form-select form-select-sm" style="width: 190px;" onchange="this.form.submit()">
+        <option value="all" {% if not active_organization %}selected{% endif %}>All Organizations</option>
+        {% for org in all_organizations %}
+          <option value="{{ org.pk }}" {% if active_organization and active_organization.pk == org.pk %}selected{% endif %}>
+            {{ org.name }}
+          </option>
+        {% endfor %}
+      </select>
+    </form>
+    {% endif %}
+
+    <!-- Notifications Dropdown -->
+    <div class="dropdown">
+      <button class="btn btn-light btn-sm position-relative border" data-bs-toggle="dropdown" aria-expanded="false">
+        <i class="bi bi-bell"></i>
+        {% if unread_notifications_count %}
+          <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+            {{ unread_notifications_count }}
+          </span>
+        {% endif %}
+      </button>
+      <div class="dropdown-menu dropdown-menu-end p-0 shadow" style="width: 320px; max-height: 380px; overflow-y: auto;">
+        <div class="p-2 border-bottom d-flex justify-content-between align-items-center bg-light">
+          <strong class="small">Notifications</strong>
+          <a href="{% url 'notifications:list' %}" class="small text-decoration-none">View all</a>
+        </div>
+        {% for n in recent_notifications %}
+          <a href="{% url 'notifications:mark_read' n.pk %}?follow=1" class="dropdown-item py-2 border-bottom {% if not n.is_read %}bg-primary-subtle{% endif %}" style="white-space: normal;">
+            <div class="small fw-semibold">{{ n.title }}</div>
+            <div class="text-muted" style="font-size: 0.78rem;">{{ n.message|truncatechars:75 }}</div>
+          </a>
+        {% empty %}
+          <div class="p-3 text-center text-muted small">No notifications yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- User Menu -->
+    <div class="dropdown">
+      <button class="btn btn-light btn-sm dropdown-toggle d-flex align-items-center gap-2 border" data-bs-toggle="dropdown">
+        {% if user.profile_image %}
+          <img src="{{ user.profile_image.url }}" alt="Avatar" class="rounded-circle" width="26" height="26" style="object-fit: cover;">
+        {% else %}
+          <i class="bi bi-person-circle fs-5 text-primary"></i>
+        {% endif %}
+        <span class="d-none d-sm-inline">{{ user.get_full_name|default:user.username }}</span>
+        <span class="badge bg-info-subtle text-info-emphasis">{{ user.get_effective_role_display }}</span>
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+        <li><a class="dropdown-item" href="{% url 'accounts:profile' %}"><i class="bi bi-person me-2"></i>My Profile</a></li>
+        <li><a class="dropdown-item" href="{% url 'accounts:change_password' %}"><i class="bi bi-key me-2"></i>Change Password</a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li>
+          <form method="post" action="{% url 'accounts:logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i>Logout</button>
+          </form>
+        </li>
+      </ul>
+    </div>
+  </div>
+</header>

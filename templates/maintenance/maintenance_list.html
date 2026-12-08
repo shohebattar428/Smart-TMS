@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% block title %}Vehicle Maintenance{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-wrench-adjustable me-2 text-primary"></i>Vehicle Maintenance</h4>
+  <a href="{% url 'maintenance:create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Add Service Record</a>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-3"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Vehicle, garage, spare parts..."></div>
+      <div class="col-md-3">
+        <select name="vehicle" class="form-select form-select-sm">
+          <option value="">All Vehicles</option>
+          {% for v in vehicles %}<option value="{{ v.pk }}" {% if vehicle_id == v.pk|stringformat:"s" %}selected{% endif %}>{{ v.registration_number }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All Status</option>
+          {% for val, lbl in status_choices %}<option value="{{ val }}" {% if status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'maintenance:list' %}?upcoming=1" class="btn btn-outline-warning btn-sm">Upcoming Due</a>
+        <a href="{% url 'maintenance:list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between">
+    <span>Service & Repair History</span>
+    <strong class="text-danger">Total Cost: Rs.{{ total_cost|floatformat:2 }}</strong>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead><tr><th>Date</th><th>Vehicle</th><th>Type</th><th>Garage</th><th>Cost</th><th>Next Service</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+      <tbody>
+        {% for m in page_obj %}
+        <tr>
+          <td>{{ m.service_date }}</td>
+          <td class="fw-semibold">{{ m.vehicle.registration_number }}</td>
+          <td>{{ m.get_maintenance_type_display }}</td>
+          <td>{{ m.garage_name }}</td>
+          <td class="fw-bold text-danger">Rs.{{ m.service_cost }}</td>
+          <td>{{ m.next_service_date|default:"-" }}</td>
+          <td><span class="badge bg-info-subtle text-info-emphasis">{{ m.get_status_display }}</span></td>
+          <td class="text-end text-nowrap">
+            <a href="{% url 'maintenance:edit' m.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i></a>
+            <button type="button" class="btn btn-outline-danger btn-sm"
+                    data-confirm-url="{% url 'maintenance:delete' m.pk %}"
+                    data-confirm-message="Delete this maintenance record?">
+              <i class="bi bi-trash"></i>
+            </button>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8">{% include 'partials/empty_state.html' with title="No maintenance records found" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}

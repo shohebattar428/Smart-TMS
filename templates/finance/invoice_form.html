@@ -1,0 +1,130 @@
+{% extends 'base.html' %}
+{% block title %}{% if mode == 'create' %}Generate Invoice{% else %}Edit {{ invoice.invoice_number }}{% endif %}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-9">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-file-earmark-text me-2"></i>{% if mode == 'create' %}Generate Invoice & LR{% else %}Edit Invoice {{ invoice.invoice_number }}{% endif %}</span>
+        <a href="{% url 'finance:invoice_list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+      </div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data" data-loading="true">
+          {% csrf_token %}
+          <div class="row g-3">
+            {% if mode == 'create' %}
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">From Booking (Optional)</label>
+              <select name="booking" id="invBookingSelect" class="form-select">
+                <option value="">-- Standalone Invoice --</option>
+                {% for b in bookings %}
+                  <option value="{{ b.pk }}"
+                          data-customer="{{ b.customer_id }}"
+                          data-transport="{{ b.transport_charges }}"
+                          data-loading="{{ b.loading_charges }}"
+                          data-unloading="{{ b.unloading_charges }}"
+                          data-other="{{ b.other_charges }}"
+                          {% if selected_booking and selected_booking.pk == b.pk %}selected{% endif %}>
+                    {{ b.booking_id }} — {{ b.customer.name }} (Rs.{{ b.total_charges }})
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Customer *</label>
+              <select name="customer" id="invCustomerSelect" class="form-select" required>
+                <option value="">-- Select Customer --</option>
+                {% for c in customers %}
+                  <option value="{{ c.pk }}" {% if selected_booking and selected_booking.customer_id == c.pk %}selected{% endif %}>{{ c.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% endif %}
+
+            <div class="col-md-3">
+              <label class="form-label fw-semibold">Invoice Date *</label>
+              <input type="date" name="invoice_date" class="form-control" required value="{{ invoice.invoice_date|date:'Y-m-d'|default:today }}">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label fw-semibold">Due Date</label>
+              <input type="date" name="due_date" class="form-control" value="{{ invoice.due_date|date:'Y-m-d'|default:default_due }}">
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+              <div class="form-check mb-2">
+                <input type="checkbox" name="is_gst" id="invIsGst" class="form-check-input inv-calc" {% if mode == 'create' or invoice.is_gst %}checked{% endif %}>
+                <label class="form-check-label fw-semibold" for="invIsGst">GST Invoice</label>
+              </div>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label fw-semibold">GST Rate (%)</label>
+              <input type="number" step="0.01" name="gst_rate" id="invGstRate" class="form-control inv-calc" value="{{ invoice.gst_rate|default:'5.00' }}">
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+              <div class="form-check mb-2">
+                <input type="checkbox" name="is_interstate" class="form-check-input" {% if invoice and invoice.is_interstate %}checked{% endif %}>
+                <label class="form-check-label small" for="is_interstate">IGST</label>
+              </div>
+            </div>
+
+            <div class="col-md-3"><label class="form-label small fw-semibold">Transport Charges</label><input type="number" step="0.01" name="transport_charges" id="invTrans" class="form-control inv-calc" value="{{ invoice.transport_charges|default:selected_booking.transport_charges|default:'0.00' }}"></div>
+            <div class="col-md-3"><label class="form-label small fw-semibold">Loading Charges</label><input type="number" step="0.01" name="loading_charges" id="invLoad" class="form-control inv-calc" value="{{ invoice.loading_charges|default:selected_booking.loading_charges|default:'0.00' }}"></div>
+            <div class="col-md-3"><label class="form-label small fw-semibold">Unloading Charges</label><input type="number" step="0.01" name="unloading_charges" id="invUnload" class="form-control inv-calc" value="{{ invoice.unloading_charges|default:selected_booking.unloading_charges|default:'0.00' }}"></div>
+            <div class="col-md-3"><label class="form-label small fw-semibold">Additional Charges</label><input type="number" step="0.01" name="additional_charges" id="invAdd" class="form-control inv-calc" value="{{ invoice.additional_charges|default:selected_booking.other_charges|default:'0.00' }}"></div>
+
+            <div class="col-md-4"><label class="form-label small fw-semibold">Discount (Rs.)</label><input type="number" step="0.01" name="discount" id="invDisc" class="form-control inv-calc" value="{{ invoice.discount|default:'0.00' }}"></div>
+            <div class="col-md-4"><label class="form-label small fw-semibold">Estimated Tax</label><input type="text" id="invTaxPreview" class="form-control bg-light" readonly value="0.00"></div>
+            <div class="col-md-4"><label class="form-label small fw-semibold">Grand Total Preview</label><input type="text" id="invTotalPreview" class="form-control bg-light fw-bold" readonly value="0.00"></div>
+
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">E-Way Bill Number</label>
+              <input type="text" name="eway_bill_number" class="form-control" value="{{ invoice.eway_bill_number|default:'' }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">E-Way Bill Document</label>
+              <input type="file" name="eway_bill_document" class="form-control">
+            </div>
+            <div class="col-12">
+              <label class="form-label small">Notes</label>
+              <textarea name="notes" class="form-control" rows="2">{{ invoice.notes|default:'' }}</textarea>
+            </div>
+          </div>
+          <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">{% if mode == 'create' %}Generate Invoice{% else %}Save Changes{% endif %}</button>
+            <a href="{% url 'finance:invoice_list' %}" class="btn btn-light">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+function updateInvPreview() {
+  const v = (id) => parseFloat(document.getElementById(id)?.value || 0) || 0;
+  const gross = v('invTrans') + v('invLoad') + v('invUnload') + v('invAdd');
+  const sub = Math.max(gross - v('invDisc'), 0);
+  const isGst = document.getElementById('invIsGst')?.checked;
+  const rate = isGst ? v('invGstRate') : 0;
+  const tax = sub * rate / 100;
+  document.getElementById('invTaxPreview').value = tax.toFixed(2);
+  document.getElementById('invTotalPreview').value = (sub + tax).toFixed(2);
+}
+document.querySelectorAll('.inv-calc').forEach((el) => el.addEventListener('input', updateInvPreview));
+document.getElementById('invIsGst')?.addEventListener('change', updateInvPreview);
+const bkSel = document.getElementById('invBookingSelect');
+if (bkSel) {
+  bkSel.addEventListener('change', () => {
+    const opt = bkSel.selectedOptions[0];
+    if (!opt || !opt.value) return;
+    document.getElementById('invCustomerSelect').value = opt.dataset.customer || '';
+    document.getElementById('invTrans').value = opt.dataset.transport || '0.00';
+    document.getElementById('invLoad').value = opt.dataset.loading || '0.00';
+    document.getElementById('invUnload').value = opt.dataset.unloading || '0.00';
+    document.getElementById('invAdd').value = opt.dataset.other || '0.00';
+    updateInvPreview();
+  });
+}
+updateInvPreview();
+</script>
+{% endblock %}

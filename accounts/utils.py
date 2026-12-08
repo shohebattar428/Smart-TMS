@@ -1,0 +1,96 @@
+import base64
+import os
+import uuid
+from decimal import Decimal, InvalidOperation
+from django.core.files.base import ContentFile
+from accounts.models import ActivityLog
+
+
+ALLOWED_IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
+ALLOWED_DOCUMENT_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.pdf'}
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+def validate_uploaded_file(uploaded_file, allowed_extensions=ALLOWED_DOCUMENT_EXTENSIONS, max_bytes=MAX_UPLOAD_BYTES):
+    """Validate uploaded file extension and size. Returns (is_valid, error_message)."""
+    if not uploaded_file:
+        return True, ''
+    ext = os.path.splitext(uploaded_file.name)[1].lower()
+    if ext not in allowed_extensions:
+        allowed_str = ', '.join(sorted(allowed_extensions))
+        return False, f'Invalid file type "{ext}". Allowed formats: {allowed_str}.'
+    if uploaded_file.size > max_bytes:
+        return False, f'File size exceeds {max_bytes // (1024 * 1024)} MB limit.'
+    return True, ''
+
+
+def decode_base64_image(data_url, prefix='signature'):
+    """Convert a data:image/png;base64,... string into a Django ContentFile."""
+    if not data_url or ',' not in data_url:
+        return None
+    header, encoded = data_url.split(',', 1)
+    if 'image/' not in header:
+        return None
+    ext = 'png'
+    if 'jpeg' in header or 'jpg' in header:
+        ext = 'jpg'
+    try:
+        decoded = base64.b64decode(encoded)
+    except Exception:
+        return None
+    if len(decoded) > MAX_UPLOAD_BYTES:
+        return None
+    filename = f"{prefix}_{uuid.uuid4().hex[:12]}.{ext}"
+    return ContentFile(decoded, name=filename)
+
+
+def parse_decimal(value, default='0.00'):
+    """Safely parse decimal input without floating-point arithmetic."""
+    if value is None or str(value).strip() == '':
+        return Decimal(default)
+    try:
+        return Decimal(str(value).strip())
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def parse_int(value, default=None):
+    if value is None or str(value).strip() == '':
+        return default
+    try:
+        return int(str(value).strip())
+    except (ValueError, TypeError):
+        return None
+
+
+def get_client_ip(request):
+    if not request:
+        return None
+    xff = request.META.get('HTTP_X_FORWARDED_FOR')
+    if xff:
+        return xff.split(',')[0].strip()
+    return request.META.get('REMOTE_ADDR')
+
+
+def log_activity(request, action, module, description='', obj=None, organization=None, user=None):
+    """Record an entry in ActivityLog without breaking the caller on logging errors."""
+    actor = user
+    if actor is None and request is not None and getattr(request, 'user', None) is not None:
+        if request.user.is_authenticated:
+            actor = request.user
+    org = organization
+    if org is None and obj is not None and hasattr(obj, 'organization'):
+        org = obj.organization
+    if org is None and actor is not None and getattr(actor, 'organization_id', None):
+        org = actor.organization
+
+    ActivityLog.objects.create(
+        user=actor,
+        organization=org,
+        action=action,
+        module=module,
+        object_id=str(getattr(obj, 'pk', '') or ''),
+        object_repr=str(obj)[:255] if obj is not None else '',
+        description=description,
+        ip_address=get_client_ip(request),
+    )

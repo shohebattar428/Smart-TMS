@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% block title %}{{ customer.name }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">{{ customer.name }}</h4>
+    <div class="small text-muted">{{ customer.get_customer_type_display }} | Ph: {{ customer.mobile }} | GST: {{ customer.gst_number|default:"N/A" }}</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'customers:edit' customer.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i> Edit</a>
+    <button type="button" class="btn btn-outline-danger btn-sm"
+            data-confirm-url="{% url 'customers:delete' customer.pk %}"
+            data-confirm-message="Delete customer {{ customer.name }}?">
+      <i class="bi bi-trash"></i> Delete
+    </button>
+    <a href="{% url 'customers:list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Total Invoiced</div><div class="kpi-value">Rs.{{ total_invoiced|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-success"><div class="kpi-label">Total Paid</div><div class="kpi-value text-success">Rs.{{ total_paid|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-danger"><div class="kpi-label">Outstanding</div><div class="kpi-value text-danger">Rs.{{ outstanding|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-info"><div class="kpi-label">Ledger Balance</div><div class="kpi-value">Rs.{{ closing_balance|floatformat:2 }}</div></div></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card mb-3">
+      <div class="card-header">Booking History</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead><tr><th>ID</th><th>Date</th><th>Route</th><th>Total</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for b in bookings %}
+            <tr><td><a href="{% url 'bookings:detail' b.pk %}">{{ b.booking_id }}</a></td><td>{{ b.booking_date }}</td><td>{{ b.pickup_address|truncatechars:18 }} -> {{ b.delivery_address|truncatechars:18 }}</td><td>Rs.{{ b.total_charges }}</td><td>{{ b.get_status_display }}</td></tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-muted py-3">No bookings.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card mb-3">
+      <div class="card-header">Customer Ledger</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead><tr><th>Date</th><th>Type</th><th>Ref</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead>
+          <tbody>
+            {% for e in ledger_entries %}
+            <tr><td>{{ e.date }}</td><td>{{ e.type }}</td><td>{{ e.reference }}</td><td>{{ e.debit }}</td><td>{{ e.credit }}</td><td class="fw-bold">{{ e.balance }}</td></tr>
+            {% empty %}
+            <tr><td colspan="6" class="text-center text-muted py-3">No ledger entries.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

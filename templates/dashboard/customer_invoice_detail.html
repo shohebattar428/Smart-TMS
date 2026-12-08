@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+{% block title %}Invoice {{ invoice.invoice_number }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="fw-bold mb-0">Invoice {{ invoice.invoice_number }}</h4>
+  <div class="d-flex gap-2">
+    <a href="?format=pdf" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-pdf"></i> Download PDF</a>
+    <a href="{% url 'dashboard:customer_invoices' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header">Invoice Summary</div>
+      <div class="card-body small">
+        <div class="row g-2 mb-3">
+          <div class="col-6"><strong>LR Number:</strong> {{ invoice.lr_number }}</div>
+          <div class="col-6"><strong>Date:</strong> {{ invoice.invoice_date }}</div>
+          <div class="col-6"><strong>Due Date:</strong> {{ invoice.due_date|default:"-" }}</div>
+          <div class="col-6"><strong>Status:</strong> {{ invoice.get_status_display }}</div>
+        </div>
+        <table class="table table-sm">
+          <tr><td>Transport Charges</td><td class="text-end">Rs.{{ invoice.transport_charges }}</td></tr>
+          <tr><td>Loading & Unloading</td><td class="text-end">Rs.{{ invoice.loading_charges|add:invoice.unloading_charges }}</td></tr>
+          <tr><td>Additional Charges</td><td class="text-end">Rs.{{ invoice.additional_charges }}</td></tr>
+          <tr><td>Discount</td><td class="text-end">-Rs.{{ invoice.discount }}</td></tr>
+          <tr><td>Tax (GST)</td><td class="text-end">Rs.{{ invoice.tax_amount }}</td></tr>
+          <tr class="fw-bold"><td>Grand Total</td><td class="text-end">Rs.{{ invoice.total_amount }}</td></tr>
+          <tr class="text-success"><td>Paid Amount</td><td class="text-end">Rs.{{ invoice.paid_amount }}</td></tr>
+          <tr class="table-warning fw-bold"><td>Pending Balance</td><td class="text-end">Rs.{{ invoice.pending_amount }}</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    {% if invoice.pending_amount > 0 %}
+    <div class="card mb-3">
+      <div class="card-header">Submit Payment / Reference</div>
+      <div class="card-body">
+        {% if not razorpay_configured %}
+          <div class="alert alert-info small">
+            Online Razorpay gateway keys are not configured in <code>.env</code>. Submit your UPI / Bank Transfer / NEFT reference below for finance verification.
+          </div>
+        {% endif %}
+        <form method="post">
+          {% csrf_token %}
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Amount (Rs.)</label>
+            <input type="number" step="0.01" max="{{ invoice.pending_amount }}" name="amount" class="form-control" value="{{ invoice.pending_amount }}" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Payment Method</label>
+            <select name="payment_method" class="form-select">
+              <option value="upi">UPI</option>
+              <option value="bank_transfer">Bank Transfer</option>
+              <option value="online">Online Payment</option>
+              <option value="cheque">Cheque</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">UTR / Transaction Reference *</label>
+            <input type="text" name="reference_number" class="form-control" required placeholder="Enter transaction ID">
+          </div>
+          <button type="submit" class="btn btn-primary w-100">Submit Payment Reference</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+{% block title %}{% if mode == 'create' %}Register Company{% else %}Edit Company{% endif %}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-building me-2"></i>{% if mode == 'create' %}Register Transport Company{% else %}Edit {{ org.name }}{% endif %}</span>
+        <a href="{% url 'organizations:list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+      </div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data" data-loading="true">
+          {% csrf_token %}
+          <div class="row g-3">
+            <div class="col-md-8">
+              <label class="form-label fw-semibold">Company Name *</label>
+              <input type="text" name="name" class="form-control" required value="{{ org.name|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Company Code *</label>
+              <input type="text" name="code" class="form-control" {% if mode == 'edit' %}readonly{% else %}required{% endif %} value="{{ org.code|default:'' }}" placeholder="e.g. STMS">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Phone *</label>
+              <input type="text" name="phone" class="form-control" required value="{{ org.phone|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Alternate Phone</label>
+              <input type="text" name="alternate_phone" class="form-control" value="{{ org.alternate_phone|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Email</label>
+              <input type="email" name="email" class="form-control" value="{{ org.email|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">GST Number</label>
+              <input type="text" name="gst_number" class="form-control" value="{{ org.gst_number|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">PAN Number</label>
+              <input type="text" name="pan_number" class="form-control" value="{{ org.pan_number|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Default GST Rate (%)</label>
+              <input type="number" step="0.01" name="default_gst_rate" class="form-control" value="{{ org.default_gst_rate|default:'5.00' }}">
+            </div>
+            <div class="col-12">
+              <label class="form-label fw-semibold">Address *</label>
+              <textarea name="address" class="form-control" rows="2" required>{{ org.address|default:'' }}</textarea>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">City</label>
+              <input type="text" name="city" class="form-control" value="{{ org.city|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">State</label>
+              <input type="text" name="state" class="form-control" value="{{ org.state|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Pincode</label>
+              <input type="text" name="pincode" class="form-control" value="{{ org.pincode|default:'' }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Website</label>
+              <input type="url" name="website" class="form-control" value="{{ org.website|default:'' }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Company Logo</label>
+              <input type="file" name="logo" class="form-control" accept=".jpg,.jpeg,.png,.webp">
+            </div>
+            <div class="col-12">
+              <label class="form-label fw-semibold">Invoice Terms & Conditions</label>
+              <textarea name="invoice_terms" class="form-control" rows="2">{{ org.invoice_terms|default:'' }}</textarea>
+            </div>
+            {% if mode == 'edit' and user.is_super_admin %}
+            <div class="col-12">
+              <div class="form-check">
+                <input type="checkbox" name="is_active" id="orgActive" class="form-check-input" {% if org.is_active %}checked{% endif %}>
+                <label class="form-check-label fw-semibold" for="orgActive">Organization Active</label>
+              </div>
+            </div>
+            {% endif %}
+          </div>
+          <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Save Organization</button>
+            <a href="{% url 'organizations:list' %}" class="btn btn-light">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

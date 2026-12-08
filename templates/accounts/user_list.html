@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+{% block title %}User Management{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-person-gear me-2 text-primary"></i>User Management</h4>
+  <a href="{% url 'accounts:user_create' %}" class="btn btn-primary btn-sm">
+    <i class="bi bi-plus-lg"></i> Add User
+  </a>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-4">
+        <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search username, name, email, phone...">
+      </div>
+      <div class="col-md-3">
+        <select name="role" class="form-select form-select-sm">
+          <option value="">All Roles</option>
+          {% for val, lbl in role_choices %}
+            <option value="{{ val }}" {% if role_filter == val %}selected{% endif %}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All Status</option>
+          <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+          <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive</option>
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Username</th>
+          <th>Full Name</th>
+          <th>Role</th>
+          <th>Organization / Branch</th>
+          <th>Phone</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in page_obj %}
+        <tr>
+          <td class="fw-semibold">{{ u.username }}</td>
+          <td>{{ u.get_full_name|default:"-" }}<div class="small text-muted">{{ u.email }}</div></td>
+          <td><span class="badge bg-primary-subtle text-primary">{{ u.get_effective_role_display }}</span></td>
+          <td>
+            {{ u.organization.name|default:"-" }}
+            {% if u.branch %}<div class="small text-muted">{{ u.branch.name }}</div>{% endif %}
+          </td>
+          <td>{{ u.phone|default:"-" }}</td>
+          <td>
+            {% if u.is_active %}
+              <span class="badge bg-success-subtle text-success">Active</span>
+            {% else %}
+              <span class="badge bg-danger-subtle text-danger">Inactive</span>
+            {% endif %}
+          </td>
+          <td class="text-end text-nowrap">
+            <a href="{% url 'accounts:user_edit' u.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i></a>
+            {% if u.pk != user.pk %}
+            <form method="post" action="{% url 'accounts:user_toggle_active' u.pk %}" class="d-inline">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-warning btn-sm" title="Toggle Active">
+                <i class="bi bi-power"></i>
+              </button>
+            </form>
+            <button type="button" class="btn btn-outline-danger btn-sm"
+                    data-confirm-url="{% url 'accounts:user_delete' u.pk %}"
+                    data-confirm-message="Delete user {{ u.username }}?">
+              <i class="bi bi-trash"></i>
+            </button>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7">{% include 'partials/empty_state.html' with title="No users found" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}

@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% block title %}Fuel & Diesel Management{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-fuel-pump me-2 text-primary"></i>Fuel & Diesel Management</h4>
+  <a href="{% url 'fuel:create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Add Fuel Entry</a>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-6"><div class="kpi-card kpi-info"><div class="kpi-label">Total Fuel Quantity</div><div class="kpi-value">{{ total_litres|floatformat:2 }} Litres</div></div></div>
+  <div class="col-md-6"><div class="kpi-card kpi-danger"><div class="kpi-label">Total Diesel / Fuel Cost</div><div class="kpi-value text-danger">Rs.{{ total_cost|floatformat:2 }}</div></div></div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-3"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Vehicle, pump, trip..."></div>
+      <div class="col-md-3">
+        <select name="vehicle" class="form-select form-select-sm">
+          <option value="">All Vehicles</option>
+          {% for v in vehicles %}<option value="{{ v.pk }}" {% if vehicle_id == v.pk|stringformat:"s" %}selected{% endif %}>{{ v.registration_number }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2"><input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm"></div>
+      <div class="col-md-2"><input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm"></div>
+      <div class="col-md-2 d-flex gap-1">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'fuel:list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead><tr><th>Date</th><th>Vehicle</th><th>Trip</th><th>Type</th><th>Litres</th><th>Rate/L</th><th>Total Cost</th><th>Station</th><th class="text-end">Actions</th></tr></thead>
+      <tbody>
+        {% for f in page_obj %}
+        <tr>
+          <td>{{ f.fuel_date }}</td>
+          <td class="fw-semibold">{{ f.vehicle.registration_number }}</td>
+          <td>{{ f.trip.trip_id|default:"-" }}</td>
+          <td>{{ f.get_fuel_type_display }}</td>
+          <td>{{ f.quantity_litres }} L</td>
+          <td>Rs.{{ f.rate_per_litre }}</td>
+          <td class="fw-bold text-danger">Rs.{{ f.total_cost }}</td>
+          <td>{{ f.fuel_station|default:"-" }}</td>
+          <td class="text-end text-nowrap">
+            <a href="{% url 'fuel:edit' f.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i></a>
+            <button type="button" class="btn btn-outline-danger btn-sm"
+                    data-confirm-url="{% url 'fuel:delete' f.pk %}"
+                    data-confirm-message="Delete this fuel entry and its linked expense?">
+              <i class="bi bi-trash"></i>
+            </button>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9">{% include 'partials/empty_state.html' with title="No fuel entries recorded" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+
+{% if vehicle_stats %}
+<div class="card mt-3">
+  <div class="card-header">Vehicle-Wise Fuel & Mileage Summary</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small">
+      <thead><tr><th>Vehicle</th><th>Total Litres</th><th>Total Cost</th><th>Completed KM</th><th>Avg Mileage</th></tr></thead>
+      <tbody>
+        {% for s in vehicle_stats %}
+        <tr>
+          <td class="fw-semibold">{{ s.vehicle.registration_number }}</td>
+          <td>{{ s.litres|floatformat:2 }} L</td>
+          <td>Rs.{{ s.cost|floatformat:2 }}</td>
+          <td>{{ s.km }} KM</td>
+          <td>{% if s.mileage %}{{ s.mileage }} km/L{% else %}-{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

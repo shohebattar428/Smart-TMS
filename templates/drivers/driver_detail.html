@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% block title %}{{ driver.full_name }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">{{ driver.full_name }}</h4>
+    <span class="badge bg-primary">{{ driver.get_status_display }}</span>
+    <span class="badge bg-light text-dark border">{{ driver.licence_number }}</span>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'drivers:edit' driver.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i> Edit</a>
+    <button type="button" class="btn btn-outline-danger btn-sm"
+            data-confirm-url="{% url 'drivers:delete' driver.pk %}"
+            data-confirm-message="Delete driver {{ driver.full_name }}?">
+      <i class="bi bi-trash"></i> Delete
+    </button>
+    <a href="{% url 'drivers:list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Completed Trips</div><div class="kpi-value">{{ total_trips }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-info"><div class="kpi-label">Distance Driven</div><div class="kpi-value">{{ total_km }} KM</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-success"><div class="kpi-label">Total Paid</div><div class="kpi-value text-success">Rs.{{ total_paid|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-warning"><div class="kpi-label">Advance Balance</div><div class="kpi-value">Rs.{{ driver.advance_balance }}</div></div></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header">Driver Profile</div>
+      <div class="card-body small">
+        {% if driver.profile_image %}
+          <img src="{{ driver.profile_image.url }}" class="rounded mb-3" style="max-height: 160px; object-fit: cover;">
+        {% endif %}
+        <div><strong>Phone:</strong> {{ driver.phone }}</div>
+        <div><strong>Email:</strong> {{ driver.email|default:"-" }}</div>
+        <div><strong>Licence Expiry:</strong> {{ driver.licence_expiry|default:"-" }} {% if driver.licence_document %}<a href="{{ driver.licence_document.url }}" target="_blank">File</a>{% endif %}</div>
+        <div><strong>Aadhaar:</strong> {{ driver.aadhaar_number|default:"-" }} {% if driver.aadhaar_document %}<a href="{{ driver.aadhaar_document.url }}" target="_blank">File</a>{% endif %}</div>
+        <div><strong>Salary:</strong> {{ driver.get_salary_type_display }} (Rs.{{ driver.base_salary }})</div>
+        <div><strong>Address:</strong> {{ driver.address|default:"-" }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-8">
+    <div class="card mb-3">
+      <div class="card-header">Trip History</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead><tr><th>Trip ID</th><th>Vehicle</th><th>Route</th><th>KM</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for t in trips %}
+            <tr><td><a href="{% url 'trips:detail' t.pk %}">{{ t.trip_id }}</a></td><td>{{ t.vehicle.registration_number }}</td><td>{{ t.starting_location }} -> {{ t.destination }}</td><td>{{ t.total_distance }}</td><td>{{ t.get_status_display }}</td></tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-muted py-3">No trips assigned.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">Payment History</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead><tr><th>Receipt</th><th>Date</th><th>Category</th><th>Method</th><th>Amount</th></tr></thead>
+          <tbody>
+            {% for p in payments %}
+            <tr><td>{{ p.receipt_number }}</td><td>{{ p.payment_date }}</td><td>{{ p.get_payment_category_display }}</td><td>{{ p.get_payment_method_display }}</td><td class="fw-bold">Rs.{{ p.amount }}</td></tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-muted py-3">No payments recorded.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+from django.urls import path
+from . import views
+
+app_name = 'finance'
+
+urlpatterns = [
+    path('invoices/', views.invoice_list, name='invoice_list'),
+    path('invoices/create/', views.invoice_create, name='invoice_create'),
+    path('invoices/<int:pk>/', views.invoice_detail, name='invoice_detail'),
+    path('invoices/<int:pk>/edit/', views.invoice_edit, name='invoice_edit'),
+    path('invoices/<int:pk>/cancel/', views.invoice_cancel, name='invoice_cancel'),
+    path('invoices/<int:pk>/print/', views.invoice_print, name='invoice_print'),
+    path('invoices/<int:pk>/pdf/', views.invoice_pdf, name='invoice_pdf'),
+    path('invoices/<int:pk>/lr/', views.lr_print, name='lr_print'),
+
+    path('payments/', views.payment_list, name='payment_list'),
+    path('payments/create/', views.payment_create, name='payment_create'),
+    path('payments/<int:pk>/receipt/', views.payment_receipt, name='payment_receipt'),
+    path('payments/<int:pk>/verify/', views.payment_verify, name='payment_verify'),
+
+    path('ledger/', views.customer_ledger, name='customer_ledger'),
+    path('trip-pnl/', views.trip_pnl_view, name='trip_pnl'),
+]

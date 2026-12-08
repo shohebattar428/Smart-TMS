@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+{% block title %}Payments{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-credit-card me-2 text-primary"></i>Payment Management</h4>
+  <a href="{% url 'finance:payment_create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Record Payment</a>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-4"><div class="kpi-card kpi-success"><div class="kpi-label">Customer Collections</div><div class="kpi-value text-success">Rs.{{ cust_received|floatformat:2 }}</div></div></div>
+  <div class="col-md-4"><div class="kpi-card kpi-info"><div class="kpi-label">Driver Payouts</div><div class="kpi-value">Rs.{{ driver_paid|floatformat:2 }}</div></div></div>
+  <div class="col-md-4"><div class="kpi-card kpi-warning"><div class="kpi-label">Vehicle Owner Payouts</div><div class="kpi-value">Rs.{{ owner_paid|floatformat:2 }}</div></div></div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-3"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Receipt, ref, party, invoice..."></div>
+      <div class="col-md-2">
+        <select name="party_type" class="form-select form-select-sm">
+          <option value="">All Parties</option>
+          {% for val, lbl in party_choices %}<option value="{{ val }}" {% if party_type == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <select name="payment_method" class="form-select form-select-sm">
+          <option value="">All Methods</option>
+          {% for val, lbl in method_choices %}<option value="{{ val }}" {% if method == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2"><input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm"></div>
+      <div class="col-md-3 d-flex gap-2">
+        <input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead><tr><th>Receipt No</th><th>Date</th><th>Party Type</th><th>Party</th><th>Category</th><th>Method</th><th>Amount</th><th>Status</th><th class="text-end">Receipt</th></tr></thead>
+      <tbody>
+        {% for p in page_obj %}
+        <tr>
+          <td class="fw-bold">{{ p.receipt_number }}</td>
+          <td>{{ p.payment_date }}</td>
+          <td>{{ p.get_party_type_display }}</td>
+          <td>
+            {% if p.customer %}{{ p.customer.name }}
+            {% elif p.driver %}{{ p.driver.full_name }}
+            {% elif p.vehicle %}{{ p.vehicle.owner_name|default:p.vehicle.registration_number }} ({{ p.vehicle.registration_number }})
+            {% else %}-{% endif %}
+          </td>
+          <td>{{ p.get_payment_category_display }}</td>
+          <td>{{ p.get_payment_method_display }}</td>
+          <td class="fw-bold">Rs.{{ p.amount }}</td>
+          <td><span class="badge {% if p.status == 'completed' %}bg-success-subtle text-success{% elif p.status == 'pending' %}bg-warning-subtle text-warning-emphasis{% else %}bg-danger-subtle text-danger{% endif %}">{{ p.get_status_display }}</span></td>
+          <td class="text-end text-nowrap">
+            <a href="{% url 'finance:payment_receipt' p.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-receipt"></i></a>
+            <a href="{% url 'finance:payment_receipt' p.pk %}?format=pdf" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-pdf"></i></a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9">{% include 'partials/empty_state.html' with title="No payment transactions found" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}

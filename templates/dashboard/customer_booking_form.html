@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block title %}New Booking Request{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-plus-circle me-2"></i>Request Transport Booking</span>
+        <a href="{% url 'dashboard:customer_portal' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+      </div>
+      <div class="card-body">
+        <form method="post" data-loading="true">
+          {% csrf_token %}
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Pickup Address *</label>
+              <textarea name="pickup_address" class="form-control" rows="2" required></textarea>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Delivery Address *</label>
+              <textarea name="delivery_address" class="form-control" rows="2" required></textarea>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Material Description *</label>
+              <input type="text" name="material_description" class="form-control" required placeholder="e.g. Steel Coils, FMCG Cartons">
+            </div>
+            <div class="col-md-2">
+              <label class="form-label fw-semibold">Weight</label>
+              <input type="number" step="0.01" name="weight" class="form-control" value="1.00">
+            </div>
+            <div class="col-md-2">
+              <label class="form-label fw-semibold">Unit</label>
+              <select name="weight_unit" class="form-select">
+                {% for val, lbl in weight_units %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label fw-semibold">Quantity</label>
+              <input type="number" step="0.01" name="quantity" class="form-control" value="1">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Expected Delivery Date</label>
+              <input type="date" name="expected_delivery_date" class="form-control">
+            </div>
+            <div class="col-12">
+              <label class="form-label fw-semibold">Special Instructions</label>
+              <textarea name="special_instructions" class="form-control" rows="2"></textarea>
+            </div>
+          </div>
+          <div class="mt-4">
+            <button type="submit" class="btn btn-primary">Submit Booking Request</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

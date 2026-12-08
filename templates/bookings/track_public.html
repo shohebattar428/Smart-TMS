@@ -1,0 +1,42 @@
+{% extends 'base_auth.html' %}
+{% block title %}Shipment Tracking | {{ booking.booking_id }}{% endblock %}
+{% block content %}
+<div class="card shadow-lg border-0">
+  <div class="card-body p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h5 class="fw-bold mb-0"><i class="bi bi-geo-alt-fill text-primary me-1"></i> Shipment Tracker</h5>
+      <span class="badge bg-primary">{{ booking.get_status_display }}</span>
+    </div>
+    <div class="small mb-3">
+      <div><strong>Booking ID:</strong> {{ booking.booking_id }}</div>
+      <div><strong>Company:</strong> {{ booking.organization.name }}</div>
+      <div><strong>From:</strong> {{ booking.pickup_address }}</div>
+      <div><strong>To:</strong> {{ booking.delivery_address }}</div>
+      <div><strong>Material:</strong> {{ booking.material_description }} ({{ booking.weight }} {{ booking.weight_unit }})</div>
+      <div><strong>Vehicle:</strong> {{ booking.assigned_vehicle.registration_number|default:"Pending" }}</div>
+    </div>
+
+    <h6 class="fw-bold small text-uppercase text-muted">Trip Updates</h6>
+    {% for t in trips %}
+      <div class="border rounded p-2 mb-2 small">
+        <div class="d-flex justify-content-between">
+          <strong>{{ t.trip_id }}</strong>
+          <span class="badge bg-info-subtle text-info-emphasis">{{ t.get_status_display }}</span>
+        </div>
+        <div class="text-muted">{{ t.starting_location }} -> {{ t.destination }}</div>
+        {% if t.actual_arrival %}<div>Delivered: {{ t.actual_arrival|date:"Y-m-d H:i" }}</div>{% endif %}
+      </div>
+    {% empty %}
+      <p class="text-muted small">Trip dispatch is pending.</p>
+    {% endfor %}
+
+    {% if latest_log %}
+      <div class="alert alert-info small mt-2 mb-0">
+        <strong>Latest GPS Coordinate:</strong> ({{ latest_log.latitude }}, {{ latest_log.longitude }})
+        {% if latest_log.location_note %} — {{ latest_log.location_note }}{% endif %}
+        <div class="text-muted">{{ latest_log.recorded_at|date:"Y-m-d H:i" }}</div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">{{ title }}</h4>
+    <div class="small text-muted">{{ description }}</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="?q={{ q|urlencode }}&date_from={{ date_from }}&date_to={{ date_to }}&export=xlsx" class="btn btn-success btn-sm"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+    <a href="?q={{ q|urlencode }}&date_from={{ date_from }}&date_to={{ date_to }}&export=pdf" class="btn btn-danger btn-sm"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+    <a href="?q={{ q|urlencode }}&date_from={{ date_from }}&date_to={{ date_to }}&print=1" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-printer"></i> Print</a>
+    <a href="{% url 'reports:index' %}" class="btn btn-outline-secondary btn-sm">All Reports</a>
+  </div>
+</div>
+
+{% if summary %}
+<div class="row g-3 mb-3">
+  {% for label, val in summary %}
+  <div class="col-md-4"><div class="kpi-card"><div class="kpi-label">{{ label }}</div><div class="kpi-value fs-4">{{ val }}</div></div></div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-4"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search..."></div>
+      <div class="col-md-3"><input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm"></div>
+      <div class="col-md-3"><input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm"></div>
+      <div class="col-md-2 d-flex gap-1">
+        <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+        <a href="{% url 'reports:detail' report_key %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead>
+        <tr>
+          {% for h in headers %}
+            <th>
+              <a class="text-decoration-none text-dark" href="?q={{ q|urlencode }}&date_from={{ date_from }}&date_to={{ date_to }}&sort={{ forloop.counter0 }}&dir={% if sort_col == forloop.counter0|stringformat:'s' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">
+                {{ h }} <i class="bi bi-arrow-down-up text-muted"></i>
+              </a>
+            </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in page_obj %}
+        <tr>
+          {% for cell in row %}<td>{{ cell }}</td>{% endfor %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="{{ headers|length }}">{% include 'partials/empty_state.html' with title="No matching records for this report" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}

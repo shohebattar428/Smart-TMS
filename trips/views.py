@@ -1,0 +1,270 @@
+from decimal import Decimal
+from django.contrib import messages
+from django.core.paginator import Paginator
+from django.db.models import Q
+from django.http import JsonResponse
+from django.shortcuts import redirect, render
+from django.utils.dateparse import parse_datetime
+
+from accounts.models import ActivityLog, User
+from accounts.permissions import (
+    OPERATIONS_ROLES,
+    STAFF_ROLES,
+    get_org_object_or_404,
+    role_required,
+    scope_queryset_to_org,
+)
+from accounts.utils import log_activity, parse_decimal, parse_int
+from bookings.models import Booking
+from drivers.models import Driver
+from trips.models import Trip
+from trips.services import (
+    cancel_trip_atomic,
+    complete_trip_atomic,
+    create_trip_atomic,
+    record_gps_location,
+    start_trip_atomic,
+)
+from vehicles.models import Vehicle
+
+
+@role_required(*STAFF_ROLES)
+def trip_list(request):
+    qs = scope_queryset_to_org(
+        Trip.objects.select_related('booking', 'booking__customer', 'vehicle', 'driver', 'organization'),
+        request,
+    )
+    q = request.GET.get('q', '').strip()
+    status = request.GET.get('status', '').strip()
+    vehicle_id = request.GET.get('vehicle', '').strip()
+    driver_id = request.GET.get('driver', '').strip()
+
+    if q:
+        qs = qs.filter(
+            Q(trip_id__icontains=q)
+            | Q(booking__booking_id__icontains=q)
+            | Q(starting_location__icontains=q)
+            | Q(destination__icontains=q)
+            | Q(vehicle__registration_number__icontains=q)
+            | Q(driver__full_name__icontains=q)
+        )
+    if status:
+        qs = qs.filter(status=status)
+    if vehicle_id:
+        qs = qs.filter(vehicle_id=vehicle_id)
+    if driver_id:
+        qs = qs.filter(driver_id=driver_id)
+
+    paginator = Paginator(qs, 15)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    vehicles = scope_queryset_to_org(Vehicle.objects.all(), request)
+    drivers = scope_queryset_to_org(Driver.objects.all(), request)
+
+    return render(request, 'trips/trip_list.html', {
+        'page_obj': page_obj,
+        'status_choices': Trip.Status.choices,
+        'vehicles': vehicles,
+        'drivers': drivers,
+        'q': q,
+        'status': status,
+        'vehicle_id': vehicle_id,
+        'driver_id': driver_id,
+    })
+
+
+@role_required(*OPERATIONS_ROLES)
+def trip_create(request):
+    bookings = scope_queryset_to_org(
+        Booking.objects.exclude(status__in=[Booking.Status.CANCELLED, Booking.Status.DELIVERED]).select_related('customer', 'assigned_vehicle', 'assigned_driver'),
+        request,
+    )
+    vehicles = scope_queryset_to_org(Vehicle.objects.filter(status=Vehicle.Status.AVAILABLE), request)
+    drivers = scope_queryset_to_org(Driver.objects.filter(status=Driver.Status.AVAILABLE), request)
+
+    selected_booking = None
+    booking_pk = request.GET.get('booking') or request.POST.get('booking')
+    if booking_pk:
+        selected_booking = bookings.filter(pk=booking_pk).first()
+
+    if request.method == 'POST':
+        booking = bookings.filter(pk=request.POST.get('booking')).first()
+        vehicle = Vehicle.objects.filter(pk=request.POST.get('vehicle')).first()
+        driver = Driver.objects.filter(pk=request.POST.get('driver')).first()
+        starting_location = request.POST.get('starting_location', '').strip()
+        destination = request.POST.get('destination', '').strip()
+        starting_km = parse_int(request.POST.get('starting_km'), 0)
+        exp_str = request.POST.get('expected_arrival', '').strip()
+        expected_arrival = parse_datetime(exp_str) if exp_str else None
+        loading_details = request.POST.get('loading_details', '').strip()
+        notes = request.POST.get('notes', '').strip()
+        start_immediately = request.POST.get('start_immediately') == 'on'
+
+        if not booking or not vehicle or not driver or not starting_location or not destination:
+            messages.error(request, 'Booking, vehicle, driver, starting location, and destination are required.')
+        elif starting_km is None or starting_km < 0:
+            messages.error(request, 'Starting KM must be a valid non-negative integer.')
+        else:
+            try:
+                trip = create_trip_atomic(
+                    booking=booking,
+                    vehicle=vehicle,
+                    driver=driver,
+                    starting_location=starting_location,
+                    destination=destination,
+                    starting_km=starting_km,
+                    expected_arrival=expected_arrival,
+                    loading_details=loading_details,
+                    notes=notes,
+                    start_immediately=start_immediately,
+                    user=request.user,
+                    request=request,
+                )
+                messages.success(request, f'Trip "{trip.trip_id}" created successfully.')
+                return redirect('trips:detail', pk=trip.pk)
+            except ValueError as exc:
+                messages.error(request, str(exc))
+
+    return render(request, 'trips/trip_form.html', {
+        'bookings': bookings,
+        'vehicles': vehicles,
+        'drivers': drivers,
+        'selected_booking': selected_booking,
+    })
+
+
+@role_required(*STAFF_ROLES)
+def trip_detail(request, pk):
+    trip = get_org_object_or_404(
+        Trip.objects.select_related('booking', 'booking__customer', 'vehicle', 'driver', 'organization'),
+        request,
+        pk=pk,
+    )
+    expenses = trip.expenses.order_by('-expense_date')
+    fuel_entries = trip.fuel_entries.order_by('-fuel_date')
+    location_logs = trip.location_logs.all()[:20]
+    return render(request, 'trips/trip_detail.html', {
+        'trip': trip,
+        'expenses': expenses,
+        'fuel_entries': fuel_entries,
+        'location_logs': location_logs,
+        'status_choices': [
+            (Trip.Status.IN_TRANSIT, 'In Transit'),
+            (Trip.Status.LOADING, 'Loading'),
+            (Trip.Status.UNLOADING, 'Unloading'),
+        ],
+    })
+
+
+@role_required(*OPERATIONS_ROLES)
+def trip_start(request, pk):
+    if request.method != 'POST':
+        return redirect('trips:detail', pk=pk)
+    trip = get_org_object_or_404(Trip, request, pk=pk)
+    skm = parse_int(request.POST.get('starting_km')) if request.POST.get('starting_km', '').strip() else None
+    try:
+        start_trip_atomic(trip, starting_km=skm, user=request.user, request=request)
+        messages.success(request, f'Trip "{trip.trip_id}" started. Vehicle & driver marked On Trip.')
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    return redirect('trips:detail', pk=trip.pk)
+
+
+@role_required(*OPERATIONS_ROLES)
+def trip_update_status(request, pk):
+    if request.method != 'POST':
+        return redirect('trips:detail', pk=pk)
+    trip = get_org_object_or_404(Trip, request, pk=pk)
+    new_status = request.POST.get('status', '').strip()
+    if trip.status in (Trip.Status.COMPLETED, Trip.Status.CANCELLED):
+        messages.error(request, 'Cannot change status of a completed or cancelled trip.')
+    elif new_status in (Trip.Status.IN_TRANSIT, Trip.Status.LOADING, Trip.Status.UNLOADING):
+        trip.status = new_status
+        if request.POST.get('loading_details', '').strip():
+            trip.loading_details = request.POST.get('loading_details', '').strip()
+        if request.POST.get('unloading_details', '').strip():
+            trip.unloading_details = request.POST.get('unloading_details', '').strip()
+        trip.save()
+        log_activity(request, ActivityLog.Action.STATUS_CHANGE, 'trips', f'Trip {trip.trip_id} status -> {trip.get_status_display()}', obj=trip)
+        messages.success(request, f'Trip status updated to {trip.get_status_display()}.')
+    else:
+        messages.error(request, 'Invalid trip status selected.')
+    return redirect('trips:detail', pk=trip.pk)
+
+
+@role_required(*OPERATIONS_ROLES)
+def trip_complete(request, pk):
+    if request.method != 'POST':
+        return redirect('trips:detail', pk=pk)
+    trip = get_org_object_or_404(Trip, request, pk=pk)
+    ending_km = parse_int(request.POST.get('ending_km'))
+    unloading_details = request.POST.get('unloading_details', '').strip()
+    delivery_proof = request.FILES.get('delivery_proof')
+    signature_data_url = request.POST.get('signature_data', '').strip()
+    confirmed_by_name = request.POST.get('confirmed_by_name', '').strip()
+
+    try:
+        complete_trip_atomic(
+            trip,
+            ending_km=ending_km,
+            unloading_details=unloading_details,
+            delivery_proof=delivery_proof,
+            signature_data_url=signature_data_url,
+            confirmed_by_name=confirmed_by_name,
+            user=request.user,
+            request=request,
+        )
+        messages.success(request, f'Trip "{trip.trip_id}" completed. Distance: {trip.total_distance} km.')
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    return redirect('trips:detail', pk=trip.pk)
+
+
+@role_required(*OPERATIONS_ROLES)
+def trip_cancel(request, pk):
+    if request.method != 'POST':
+        return redirect('trips:detail', pk=pk)
+    trip = get_org_object_or_404(Trip, request, pk=pk)
+    try:
+        cancel_trip_atomic(trip, user=request.user, request=request)
+        messages.warning(request, f'Trip "{trip.trip_id}" cancelled.')
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    return redirect('trips:detail', pk=trip.pk)
+
+
+@role_required(*OPERATIONS_ROLES, User.Role.DRIVER)
+def trip_gps_update(request, pk):
+    """GPS integration endpoint: stores real submitted coordinates (never fabricated)."""
+    if request.method != 'POST':
+        return JsonResponse({'error': 'POST required'}, status=405)
+
+    if request.user.is_driver:
+        trip = Trip.objects.filter(pk=pk, driver__user=request.user).first()
+        if not trip:
+            return JsonResponse({'error': 'Not authorized for this trip'}, status=403)
+    else:
+        trip = get_org_object_or_404(Trip, request, pk=pk)
+
+    lat = parse_decimal(request.POST.get('latitude'))
+    lng = parse_decimal(request.POST.get('longitude'))
+    speed = parse_decimal(request.POST.get('speed_kmh')) if request.POST.get('speed_kmh', '').strip() else None
+    note = request.POST.get('location_note', '').strip()
+
+    if lat is None or lng is None or not (-90 <= lat <= 90) or not (-180 <= lng <= 180):
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({'error': 'Valid latitude and longitude are required.'}, status=400)
+        messages.error(request, 'Valid latitude and longitude are required.')
+        return redirect('trips:detail', pk=trip.pk)
+
+    log = record_gps_location(trip, lat, lng, speed_kmh=speed, location_note=note, user=request.user)
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return JsonResponse({
+            'ok': True,
+            'latitude': str(log.latitude),
+            'longitude': str(log.longitude),
+            'recorded_at': log.recorded_at.isoformat(),
+        })
+    messages.success(request, 'GPS location update recorded.')
+    if request.user.is_driver:
+        return redirect('dashboard:driver_trip_detail', pk=trip.pk)
+    return redirect('trips:detail', pk=trip.pk)

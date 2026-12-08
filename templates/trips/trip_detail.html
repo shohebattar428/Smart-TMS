@@ -1,0 +1,168 @@
+{% extends 'base.html' %}
+{% block title %}Trip {{ trip.trip_id }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">{{ trip.trip_id }} <span class="badge bg-primary">{{ trip.get_status_display }}</span></h4>
+    <div class="small text-muted">Booking: <a href="{% url 'bookings:detail' trip.booking.pk %}">{{ trip.booking.booking_id }}</a> | Vehicle: {{ trip.vehicle.registration_number }} | Driver: {{ trip.driver.full_name }}</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'trips:list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Distance</div><div class="kpi-value">{{ trip.total_distance }} KM</div><div class="small text-muted">{{ trip.starting_km }} -> {{ trip.ending_km|default:"?" }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-success"><div class="kpi-label">Trip Income</div><div class="kpi-value text-success">Rs.{{ trip.trip_income|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-danger"><div class="kpi-label">Trip Expenses</div><div class="kpi-value text-danger">Rs.{{ trip.total_expenses|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-info"><div class="kpi-label">Net Profit</div><div class="kpi-value">Rs.{{ trip.net_profit|floatformat:2 }}</div></div></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card mb-3">
+      <div class="card-header">Trip Actions & Delivery Proof</div>
+      <div class="card-body">
+        {% if trip.status == 'scheduled' %}
+        <form method="post" action="{% url 'trips:start' trip.pk %}" class="border rounded p-3 bg-light mb-3">
+          {% csrf_token %}
+          <label class="form-label small fw-semibold">Starting KM</label>
+          <div class="input-group">
+            <input type="number" name="starting_km" class="form-control" value="{{ trip.starting_km }}" min="0">
+            <button type="submit" class="btn btn-success">Start Trip</button>
+          </div>
+        </form>
+        {% endif %}
+
+        {% if trip.status in 'in_transit,loading,unloading' %}
+        <form method="post" action="{% url 'trips:update_status' trip.pk %}" class="border rounded p-3 bg-light mb-3">
+          {% csrf_token %}
+          <label class="form-label small fw-semibold">Update Stage</label>
+          <div class="input-group mb-2">
+            <select name="status" class="form-select">
+              {% for val, lbl in status_choices %}<option value="{{ val }}" {% if trip.status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+            </select>
+            <button type="submit" class="btn btn-primary">Update</button>
+          </div>
+          <input type="text" name="loading_details" class="form-control form-control-sm" value="{{ trip.loading_details }}" placeholder="Loading details">
+        </form>
+
+        <form method="post" action="{% url 'trips:complete' trip.pk %}" enctype="multipart/form-data" class="border rounded p-3 mb-3">
+          {% csrf_token %}
+          <h6 class="fw-bold">Complete Trip</h6>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Ending KM *</label>
+            <input type="number" name="ending_km" class="form-control" min="{{ trip.starting_km }}" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Unloading Details</label>
+            <input type="text" name="unloading_details" class="form-control" value="{{ trip.unloading_details }}">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Delivery Proof Photo</label>
+            <input type="file" name="delivery_proof" class="form-control" accept=".jpg,.jpeg,.png,.webp">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Customer Receiver Name</label>
+            <input type="text" name="confirmed_by_name" class="form-control">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold d-flex justify-content-between">
+              <span>Digital Signature</span>
+              <button type="button" id="clearTripSig" class="btn btn-link btn-sm p-0">Clear</button>
+            </label>
+            <div class="signature-pad-wrap">
+              <canvas class="signature-pad-canvas js-signature-pad" data-target-input="tripSigData" data-clear-btn="clearTripSig"></canvas>
+            </div>
+            <input type="hidden" name="signature_data" id="tripSigData">
+          </div>
+          <button type="submit" class="btn btn-success w-100">Complete Trip & Release Vehicle</button>
+        </form>
+        {% endif %}
+
+        {% if trip.status != 'completed' and trip.status != 'cancelled' %}
+        <button type="button" class="btn btn-outline-danger btn-sm"
+                data-confirm-url="{% url 'trips:cancel' trip.pk %}"
+                data-confirm-message="Cancel trip {{ trip.trip_id }}?">
+          Cancel Trip
+        </button>
+        {% endif %}
+
+        {% if trip.delivery_proof or trip.customer_signature %}
+        <div class="mt-3 row g-2">
+          {% if trip.delivery_proof %}
+            <div class="col-6"><div class="small fw-semibold">Delivery Proof</div><img src="{{ trip.delivery_proof.url }}" class="img-fluid rounded border"></div>
+          {% endif %}
+          {% if trip.customer_signature %}
+            <div class="col-6"><div class="small fw-semibold">Customer Signature ({{ trip.confirmed_by_name }})</div><img src="{{ trip.customer_signature.url }}" class="img-fluid rounded border bg-white"></div>
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">GPS Location Log</div>
+      <div class="card-body">
+        <form method="post" action="{% url 'trips:gps_update' trip.pk %}" class="row g-2 mb-3">
+          {% csrf_token %}
+          <div class="col-4"><input type="number" step="0.000001" name="latitude" class="form-control form-control-sm" placeholder="Lat" required></div>
+          <div class="col-4"><input type="number" step="0.000001" name="longitude" class="form-control form-control-sm" placeholder="Lng" required></div>
+          <div class="col-4"><button type="submit" class="btn btn-outline-primary btn-sm w-100">Add GPS Ping</button></div>
+          <div class="col-12"><input type="text" name="location_note" class="form-control form-control-sm" placeholder="Checkpoint / Highway note"></div>
+        </form>
+        <ul class="list-group list-group-flush small">
+          {% for log in location_logs %}
+            <li class="list-group-item d-flex justify-content-between">
+              <span>({{ log.latitude }}, {{ log.longitude }}) {{ log.location_note }}</span>
+              <span class="text-muted">{{ log.recorded_at|date:"Y-m-d H:i" }}</span>
+            </li>
+          {% empty %}
+            <li class="list-group-item text-muted text-center">No GPS logs recorded yet.</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card mb-3">
+      <div class="card-header d-flex justify-content-between">
+        <span>Trip Expenses</span>
+        <a href="{% url 'expenses:create' %}" class="btn btn-outline-primary btn-sm">+ Add Expense</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead><tr><th>Date</th><th>Category</th><th>Amount</th><th>Description</th></tr></thead>
+          <tbody>
+            {% for e in expenses %}
+            <tr><td>{{ e.expense_date }}</td><td>{{ e.get_category_display }}</td><td class="fw-semibold">Rs.{{ e.amount }}</td><td>{{ e.description|truncatechars:40 }}</td></tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-muted py-3">No expenses linked to this trip.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header d-flex justify-content-between">
+        <span>Fuel Entries</span>
+        <a href="{% url 'fuel:create' %}" class="btn btn-outline-primary btn-sm">+ Add Fuel</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead><tr><th>Date</th><th>Litres</th><th>Rate</th><th>Total</th><th>Station</th></tr></thead>
+          <tbody>
+            {% for f in fuel_entries %}
+            <tr><td>{{ f.fuel_date }}</td><td>{{ f.quantity_litres }} L</td><td>Rs.{{ f.rate_per_litre }}</td><td class="fw-semibold">Rs.{{ f.total_cost }}</td><td>{{ f.fuel_station|default:"-" }}</td></tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-muted py-3">No fuel entries for this trip.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

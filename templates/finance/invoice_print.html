@@ -1,0 +1,70 @@
+{% extends 'base_print.html' %}
+{% block title %}Invoice {{ invoice.invoice_number }}{% endblock %}
+{% block content %}
+<div class="border p-4">
+  <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-3">
+    <div>
+      <h3 class="fw-bold text-primary mb-0">{{ invoice.organization.name }}</h3>
+      <div class="small">{{ invoice.organization.address }}</div>
+      <div class="small">Phone: {{ invoice.organization.phone }} | Email: {{ invoice.organization.email|default:"-" }}</div>
+      {% if invoice.organization.gst_number %}<div class="small fw-semibold">GSTIN: {{ invoice.organization.gst_number }}</div>{% endif %}
+    </div>
+    <div class="text-end">
+      <h4 class="fw-bold mb-1">{% if invoice.is_gst %}TAX INVOICE{% else %}TRANSPORT INVOICE{% endif %}</h4>
+      <div class="small"><strong>Invoice No:</strong> {{ invoice.invoice_number }}</div>
+      <div class="small"><strong>LR No:</strong> {{ invoice.lr_number }}</div>
+      <div class="small"><strong>Date:</strong> {{ invoice.invoice_date }}</div>
+    </div>
+  </div>
+
+  <div class="row mb-3 small">
+    <div class="col-7">
+      <strong>Bill To:</strong><br>
+      <strong>{{ invoice.customer.name }}</strong><br>
+      {{ invoice.customer.billing_address|default:invoice.customer.address }}<br>
+      Phone: {{ invoice.customer.mobile }} {% if invoice.customer.gst_number %}| GSTIN: {{ invoice.customer.gst_number }}{% endif %}
+    </div>
+    <div class="col-5 text-end">
+      {% if invoice.booking %}
+        <div><strong>Booking ID:</strong> {{ invoice.booking.booking_id }}</div>
+        <div><strong>Route:</strong> {{ invoice.booking.pickup_address }} -> {{ invoice.booking.delivery_address }}</div>
+        <div><strong>Material:</strong> {{ invoice.booking.material_description }}</div>
+      {% endif %}
+      <div><strong>E-Way Bill:</strong> {{ invoice.eway_bill_number|default:"-" }}</div>
+    </div>
+  </div>
+
+  <table class="table table-bordered small">
+    <thead class="table-light"><tr><th>Description</th><th class="text-end">Amount (Rs.)</th></tr></thead>
+    <tbody>
+      <tr><td>Transportation Charges</td><td class="text-end">{{ invoice.transport_charges }}</td></tr>
+      <tr><td>Loading Charges</td><td class="text-end">{{ invoice.loading_charges }}</td></tr>
+      <tr><td>Unloading Charges</td><td class="text-end">{{ invoice.unloading_charges }}</td></tr>
+      <tr><td>Additional Charges</td><td class="text-end">{{ invoice.additional_charges }}</td></tr>
+      <tr><td>Discount</td><td class="text-end">-{{ invoice.discount }}</td></tr>
+      <tr class="fw-semibold"><td>Taxable Subtotal</td><td class="text-end">{{ invoice.subtotal }}</td></tr>
+      {% if invoice.is_gst %}
+        {% if invoice.is_interstate %}
+          <tr><td>IGST ({{ invoice.gst_rate }}%)</td><td class="text-end">{{ invoice.igst_amount }}</td></tr>
+        {% else %}
+          <tr><td>CGST</td><td class="text-end">{{ invoice.cgst_amount }}</td></tr>
+          <tr><td>SGST</td><td class="text-end">{{ invoice.sgst_amount }}</td></tr>
+        {% endif %}
+      {% endif %}
+      <tr class="table-light fw-bold"><td>Grand Total</td><td class="text-end">Rs.{{ invoice.total_amount }}</td></tr>
+      <tr><td>Paid / Advance Adjusted</td><td class="text-end">Rs.{{ invoice.paid_amount }}</td></tr>
+      <tr class="fw-bold"><td>Balance Due</td><td class="text-end">Rs.{{ invoice.pending_amount }}</td></tr>
+    </tbody>
+  </table>
+
+  <div class="row mt-4 small">
+    <div class="col-8">
+      <strong>Terms & Conditions:</strong><br>
+      {{ invoice.organization.invoice_terms|linebreaksbr }}
+    </div>
+    <div class="col-4 text-end">
+      <div class="mt-4 pt-3 border-top">Authorized Signatory</div>
+    </div>
+  </div>
+</div>
+{% endblock %}

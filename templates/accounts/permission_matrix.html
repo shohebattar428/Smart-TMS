@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% block title %}Role Permission Matrix{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-shield-lock me-2 text-primary"></i>Role Permission Matrix</h4>
+    <p class="text-muted small mb-0">Super Admin role always retains full system access. Configure module permissions per role.</p>
+  </div>
+</div>
+
+<form method="post">
+  {% csrf_token %}
+  <div class="card">
+    <div class="table-responsive">
+      <table class="table table-bordered align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th>Role / Module</th>
+            {% for mod_key, mod_label in modules %}
+              <th class="text-center">{{ mod_label }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in matrix %}
+          <tr>
+            <td class="fw-bold text-nowrap">{{ row.role_label }}</td>
+            {% for item in row.modules %}
+            <td class="text-center">
+              <div class="d-flex flex-column align-items-start px-1">
+                <label class="form-check-label">
+                  <input type="checkbox" class="form-check-input me-1" name="{{ row.role_key }}__{{ item.key }}__view" {% if item.perm.can_view %}checked{% endif %} {% if row.role_key == 'super_admin' %}disabled{% endif %}> View
+                </label>
+                <label class="form-check-label">
+                  <input type="checkbox" class="form-check-input me-1" name="{{ row.role_key }}__{{ item.key }}__create" {% if item.perm.can_create %}checked{% endif %} {% if row.role_key == 'super_admin' %}disabled{% endif %}> Create
+                </label>
+                <label class="form-check-label">
+                  <input type="checkbox" class="form-check-input me-1" name="{{ row.role_key }}__{{ item.key }}__edit" {% if item.perm.can_edit %}checked{% endif %} {% if row.role_key == 'super_admin' %}disabled{% endif %}> Edit
+                </label>
+                <label class="form-check-label">
+                  <input type="checkbox" class="form-check-input me-1" name="{{ row.role_key }}__{{ item.key }}__delete" {% if item.perm.can_delete %}checked{% endif %} {% if row.role_key == 'super_admin' %}disabled{% endif %}> Delete
+                </label>
+              </div>
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="card-footer text-end">
+      <button type="submit" class="btn btn-primary btn-sm">Save Permission Settings</button>
+    </div>
+  </div>
+</form>
+{% endblock %}

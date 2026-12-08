@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+{% block title %}{% if mode == 'create' %}Add Vehicle{% else %}Edit {{ vehicle.registration_number }}{% endif %}{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-truck me-2"></i>{% if mode == 'create' %}Add New Vehicle{% else %}Edit Vehicle: {{ vehicle.registration_number }}{% endif %}</span>
+    <a href="{% url 'vehicles:list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+  </div>
+  <div class="card-body">
+    <form method="post" enctype="multipart/form-data" data-loading="true">
+      {% csrf_token %}
+      <div class="row g-3">
+        {% if mode == 'create' and user.is_super_admin %}
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Organization *</label>
+          <select name="organization" class="form-select">
+            {% for org in organizations %}<option value="{{ org.pk }}">{{ org.name }}</option>{% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Branch</label>
+          <select name="branch" class="form-select">
+            <option value="">-- Select Branch --</option>
+            {% for br in branches %}
+              <option value="{{ br.pk }}" {% if vehicle and vehicle.branch_id == br.pk %}selected{% endif %}>{{ br.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Registration Number *</label>
+          <input type="text" name="registration_number" class="form-control" required value="{{ vehicle.registration_number|default:'' }}" placeholder="MH12AB1234">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Vehicle Name *</label>
+          <input type="text" name="name" class="form-control" required value="{{ vehicle.name|default:'' }}" placeholder="Tata Prima 4028">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Vehicle Type</label>
+          <select name="vehicle_type" class="form-select">
+            {% for val, lbl in type_choices %}<option value="{{ val }}" {% if vehicle and vehicle.vehicle_type == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Brand</label>
+          <input type="text" name="brand" class="form-control" value="{{ vehicle.brand|default:'' }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Model</label>
+          <input type="text" name="model_name" class="form-control" value="{{ vehicle.model_name|default:'' }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Mfg Year</label>
+          <input type="number" name="manufacturing_year" class="form-control" value="{{ vehicle.manufacturing_year|default:'' }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Capacity (Tons)</label>
+          <input type="number" step="0.01" name="capacity_tons" class="form-control" value="{{ vehicle.capacity_tons|default:'0.00' }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Current Odometer (KM)</label>
+          <input type="number" name="current_odometer" class="form-control" value="{{ vehicle.current_odometer|default:'0' }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Ownership Type</label>
+          <select name="ownership_type" class="form-select">
+            {% for val, lbl in ownership_choices %}<option value="{{ val }}" {% if vehicle and vehicle.ownership_type == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Status</label>
+          <select name="status" class="form-select">
+            {% for val, lbl in status_choices %}<option value="{{ val }}" {% if vehicle and vehicle.status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+          </select>
+        </div>
+
+        <div class="col-12"><hr><h6 class="fw-bold">Owner / Rental Details (for Rented/Attached Vehicles)</h6></div>
+        <div class="col-md-4"><label class="form-label small">Owner Name</label><input type="text" name="owner_name" class="form-control" value="{{ vehicle.owner_name|default:'' }}"></div>
+        <div class="col-md-4"><label class="form-label small">Owner Phone</label><input type="text" name="owner_phone" class="form-control" value="{{ vehicle.owner_phone|default:'' }}"></div>
+        <div class="col-md-4"><label class="form-label small">Owner Rate/Trip (Rs.)</label><input type="number" step="0.01" name="owner_rate_per_trip" class="form-control" value="{{ vehicle.owner_rate_per_trip|default:'0.00' }}"></div>
+        <div class="col-12"><label class="form-label small">Owner Address</label><input type="text" name="owner_address" class="form-control" value="{{ vehicle.owner_address|default:'' }}"></div>
+
+        <div class="col-12"><hr><h6 class="fw-bold">Documents & Expiry Dates</h6></div>
+        <div class="col-md-4"><label class="form-label small">RC Number</label><input type="text" name="rc_number" class="form-control" value="{{ vehicle.rc_number|default:'' }}"></div>
+        <div class="col-md-4"><label class="form-label small">RC Document</label><input type="file" name="rc_document" class="form-control"></div>
+        <div class="col-md-4"><label class="form-label small">Vehicle Image</label><input type="file" name="image" class="form-control" accept=".jpg,.jpeg,.png,.webp"></div>
+
+        <div class="col-md-3"><label class="form-label small">Insurance Provider</label><input type="text" name="insurance_provider" class="form-control" value="{{ vehicle.insurance_provider|default:'' }}"></div>
+        <div class="col-md-3"><label class="form-label small">Insurance No</label><input type="text" name="insurance_number" class="form-control" value="{{ vehicle.insurance_number|default:'' }}"></div>
+        <div class="col-md-3"><label class="form-label small">Insurance Expiry</label><input type="date" name="insurance_expiry" class="form-control" value="{{ vehicle.insurance_expiry|date:'Y-m-d'|default:'' }}"></div>
+        <div class="col-md-3"><label class="form-label small">Insurance Doc</label><input type="file" name="insurance_document" class="form-control"></div>
+
+        <div class="col-md-4"><label class="form-label small">PUC Number</label><input type="text" name="puc_number" class="form-control" value="{{ vehicle.puc_number|default:'' }}"></div>
+        <div class="col-md-4"><label class="form-label small">PUC Expiry</label><input type="date" name="puc_expiry" class="form-control" value="{{ vehicle.puc_expiry|date:'Y-m-d'|default:'' }}"></div>
+        <div class="col-md-4"><label class="form-label small">PUC Doc</label><input type="file" name="puc_document" class="form-control"></div>
+
+        <div class="col-md-4"><label class="form-label small">Fitness Number</label><input type="text" name="fitness_number" class="form-control" value="{{ vehicle.fitness_number|default:'' }}"></div>
+        <div class="col-md-4"><label class="form-label small">Fitness Expiry</label><input type="date" name="fitness_expiry" class="form-control" value="{{ vehicle.fitness_expiry|date:'Y-m-d'|default:'' }}"></div>
+        <div class="col-md-4"><label class="form-label small">Fitness Doc</label><input type="file" name="fitness_document" class="form-control"></div>
+
+        <div class="col-md-4"><label class="form-label small">Permit Number</label><input type="text" name="permit_number" class="form-control" value="{{ vehicle.permit_number|default:'' }}"></div>
+        <div class="col-md-4"><label class="form-label small">Permit Expiry</label><input type="date" name="permit_expiry" class="form-control" value="{{ vehicle.permit_expiry|date:'Y-m-d'|default:'' }}"></div>
+        <div class="col-md-4"><label class="form-label small">Permit Doc</label><input type="file" name="permit_document" class="form-control"></div>
+
+        <div class="col-12"><label class="form-label small">Notes</label><textarea name="notes" class="form-control" rows="2">{{ vehicle.notes|default:'' }}</textarea></div>
+      </div>
+      <div class="mt-4 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Save Vehicle</button>
+        <a href="{% url 'vehicles:list' %}" class="btn btn-light">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% block title %}Trips{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-signpost-split me-2 text-primary"></i>Trips & Dispatch</h4>
+  <a href="{% url 'trips:create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Create Trip</a>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-3"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Trip ID, booking, vehicle, driver..."></div>
+      <div class="col-md-2">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All Status</option>
+          {% for val, lbl in status_choices %}<option value="{{ val }}" {% if status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <select name="vehicle" class="form-select form-select-sm">
+          <option value="">All Vehicles</option>
+          {% for v in vehicles %}<option value="{{ v.pk }}" {% if vehicle_id == v.pk|stringformat:"s" %}selected{% endif %}>{{ v.registration_number }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <select name="driver" class="form-select form-select-sm">
+          <option value="">All Drivers</option>
+          {% for d in drivers %}<option value="{{ d.pk }}" {% if driver_id == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.full_name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'trips:list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead><tr><th>Trip ID</th><th>Booking</th><th>Vehicle</th><th>Driver</th><th>Route</th><th>KM (Start / End / Dist)</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+      <tbody>
+        {% for t in page_obj %}
+        <tr>
+          <td class="fw-bold"><a href="{% url 'trips:detail' t.pk %}" class="text-decoration-none">{{ t.trip_id }}</a></td>
+          <td><a href="{% url 'bookings:detail' t.booking.pk %}">{{ t.booking.booking_id }}</a></td>
+          <td>{{ t.vehicle.registration_number }}</td>
+          <td>{{ t.driver.full_name }}</td>
+          <td>{{ t.starting_location|truncatechars:18 }} -> {{ t.destination|truncatechars:18 }}</td>
+          <td>{{ t.starting_km }} / {{ t.ending_km|default:"-" }} / <strong>{{ t.total_distance }} KM</strong></td>
+          <td><span class="badge bg-info-subtle text-info-emphasis">{{ t.get_status_display }}</span></td>
+          <td class="text-end"><a href="{% url 'trips:detail' t.pk %}" class="btn btn-outline-primary btn-sm">Manage</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8">{% include 'partials/empty_state.html' with title="No trips found" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}

@@ -1,0 +1,128 @@
+{% extends 'base.html' %}
+{% block title %}Record Payment{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-credit-card me-2"></i>Record Financial Payment</span>
+        <a href="{% url 'finance:payment_list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+      </div>
+      <div class="card-body">
+        <form method="post" data-loading="true">
+          {% csrf_token %}
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Party Type *</label>
+              <select name="party_type" id="payPartyType" class="form-select" required>
+                {% for val, lbl in party_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Payment Category *</label>
+              <select name="payment_category" class="form-select" required>
+                {% for val, lbl in category_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Payment Method *</label>
+              <select name="payment_method" class="form-select" required>
+                {% for val, lbl in method_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+              </select>
+            </div>
+
+            <!-- Customer fields -->
+            <div class="col-md-6 party-section party-customer">
+              <label class="form-label fw-semibold">Invoice (Optional)</label>
+              <select name="invoice" id="payInvoiceSelect" class="form-select">
+                <option value="">-- Select Unpaid Invoice --</option>
+                {% for inv in invoices %}
+                  <option value="{{ inv.pk }}" data-customer="{{ inv.customer_id }}" data-pending="{{ inv.pending_amount }}"
+                          {% if selected_invoice and selected_invoice.pk == inv.pk %}selected{% endif %}>
+                    {{ inv.invoice_number }} — {{ inv.customer.name }} (Pending: Rs.{{ inv.pending_amount }})
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6 party-section party-customer">
+              <label class="form-label fw-semibold">Customer</label>
+              <select name="customer" id="payCustomerSelect" class="form-select">
+                <option value="">-- Select Customer --</option>
+                {% for c in customers %}<option value="{{ c.pk }}" {% if selected_invoice and selected_invoice.customer_id == c.pk %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+              </select>
+            </div>
+
+            <!-- Driver fields -->
+            <div class="col-md-6 party-section party-driver d-none">
+              <label class="form-label fw-semibold">Driver *</label>
+              <select name="driver" class="form-select">
+                <option value="">-- Select Driver --</option>
+                {% for d in drivers %}<option value="{{ d.pk }}">{{ d.full_name }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6 party-section party-driver d-none">
+              <label class="form-label fw-semibold">Salary Record (Optional)</label>
+              <select name="driver_salary_record" class="form-select">
+                <option value="">-- None --</option>
+                {% for s in salary_records %}<option value="{{ s.pk }}">{{ s.driver.full_name }} ({{ s.month|stringformat:"02d" }}/{{ s.year }} - Bal: Rs.{{ s.balance_amount }})</option>{% endfor %}
+              </select>
+            </div>
+
+            <!-- Vehicle Owner fields -->
+            <div class="col-12 party-section party-vehicle_owner d-none">
+              <label class="form-label fw-semibold">Rented Vehicle / Owner *</label>
+              <select name="vehicle" class="form-select">
+                <option value="">-- Select Vehicle --</option>
+                {% for v in vehicles %}<option value="{{ v.pk }}">{{ v.registration_number }} — {{ v.owner_name|default:"Owner" }}</option>{% endfor %}
+              </select>
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Amount (Rs.) *</label>
+              <input type="number" step="0.01" min="0.01" name="amount" id="payAmountInput" class="form-control" required value="{% if selected_invoice %}{{ selected_invoice.pending_amount }}{% endif %}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Payment Date *</label>
+              <input type="date" name="payment_date" class="form-control" required value="{{ today }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Reference / UTR / Cheque No</label>
+              <input type="text" name="reference_number" class="form-control">
+            </div>
+            <div class="col-12">
+              <label class="form-label small">Notes</label>
+              <textarea name="notes" class="form-control" rows="2"></textarea>
+            </div>
+          </div>
+          <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Record Payment</button>
+            <a href="{% url 'finance:payment_list' %}" class="btn btn-light">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+const pSel = document.getElementById('payPartyType');
+function togglePartySections() {
+  const val = pSel.value;
+  document.querySelectorAll('.party-section').forEach((el) => el.classList.add('d-none'));
+  document.querySelectorAll('.party-' + val).forEach((el) => el.classList.remove('d-none'));
+}
+pSel.addEventListener('change', togglePartySections);
+togglePartySections();
+
+const invSel = document.getElementById('payInvoiceSelect');
+if (invSel) {
+  invSel.addEventListener('change', () => {
+    const opt = invSel.selectedOptions[0];
+    if (!opt || !opt.value) return;
+    document.getElementById('payCustomerSelect').value = opt.dataset.customer || '';
+    document.getElementById('payAmountInput').value = opt.dataset.pending || '';
+  });
+}
+</script>
+{% endblock %}

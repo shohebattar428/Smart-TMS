@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% block title %}{% if mode == 'create' %}Add Branch{% else %}Edit Branch{% endif %}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-diagram-3 me-2"></i>{% if mode == 'create' %}Add Branch{% else %}Edit Branch: {{ branch.name }}{% endif %}</span>
+        <a href="{% url 'organizations:branch_list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+      </div>
+      <div class="card-body">
+        <form method="post" data-loading="true">
+          {% csrf_token %}
+          <div class="row g-3">
+            {% if mode == 'create' %}
+            <div class="col-12">
+              <label class="form-label fw-semibold">Organization *</label>
+              <select name="organization" class="form-select" required>
+                {% for org in organizations %}
+                  <option value="{{ org.pk }}">{{ org.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% endif %}
+            <div class="col-md-8">
+              <label class="form-label fw-semibold">Branch Name *</label>
+              <input type="text" name="name" class="form-control" required value="{{ branch.name|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Branch Code *</label>
+              <input type="text" name="code" class="form-control" required value="{{ branch.code|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Manager Name</label>
+              <input type="text" name="manager_name" class="form-control" value="{{ branch.manager_name|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Phone</label>
+              <input type="text" name="phone" class="form-control" value="{{ branch.phone|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Email</label>
+              <input type="email" name="email" class="form-control" value="{{ branch.email|default:'' }}">
+            </div>
+            <div class="col-12">
+              <label class="form-label fw-semibold">Address *</label>
+              <textarea name="address" class="form-control" rows="2" required>{{ branch.address|default:'' }}</textarea>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">City</label>
+              <input type="text" name="city" class="form-control" value="{{ branch.city|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">State</label>
+              <input type="text" name="state" class="form-control" value="{{ branch.state|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Pincode</label>
+              <input type="text" name="pincode" class="form-control" value="{{ branch.pincode|default:'' }}">
+            </div>
+            <div class="col-12 d-flex gap-4">
+              <div class="form-check">
+                <input type="checkbox" name="is_head_office" id="hoChk" class="form-check-input" {% if branch.is_head_office %}checked{% endif %}>
+                <label class="form-check-label" for="hoChk">Head Office</label>
+              </div>
+              {% if mode == 'edit' %}
+              <div class="form-check">
+                <input type="checkbox" name="is_active" id="brActive" class="form-check-input" {% if branch.is_active %}checked{% endif %}>
+                <label class="form-check-label" for="brActive">Active</label>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Save Branch</button>
+            <a href="{% url 'organizations:branch_list' %}" class="btn btn-light">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

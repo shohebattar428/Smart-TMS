@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% block title %}Expenses{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-cash-stack me-2 text-primary"></i>Expense Management</h4>
+  <a href="{% url 'expenses:create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Add Expense</a>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-3"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Description, ref, vehicle, trip..."></div>
+      <div class="col-md-2">
+        <select name="category" class="form-select form-select-sm">
+          <option value="">All Categories</option>
+          {% for val, lbl in category_choices %}<option value="{{ val }}" {% if category == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <select name="vehicle" class="form-select form-select-sm">
+          <option value="">All Vehicles</option>
+          {% for v in vehicles %}<option value="{{ v.pk }}" {% if vehicle_id == v.pk|stringformat:"s" %}selected{% endif %}>{{ v.registration_number }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2"><input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm"></div>
+      <div class="col-md-3 d-flex gap-2">
+        <input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between">
+    <span>Expense Ledger</span>
+    <strong class="text-danger">Total: Rs.{{ total_amount|floatformat:2 }}</strong>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead><tr><th>Date</th><th>Category</th><th>Vehicle</th><th>Trip</th><th>Method</th><th>Amount</th><th>Description</th><th class="text-end">Actions</th></tr></thead>
+      <tbody>
+        {% for e in page_obj %}
+        <tr>
+          <td>{{ e.expense_date }}</td>
+          <td><span class="badge bg-light text-dark border">{{ e.get_category_display }}</span></td>
+          <td>{{ e.vehicle.registration_number|default:"-" }}</td>
+          <td>{{ e.trip.trip_id|default:"-" }}</td>
+          <td>{{ e.get_payment_method_display }}</td>
+          <td class="fw-bold text-danger">Rs.{{ e.amount }}</td>
+          <td>{{ e.description|truncatechars:45 }}</td>
+          <td class="text-end text-nowrap">
+            <a href="{% url 'expenses:edit' e.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i></a>
+            {% if not e.is_auto_synced and user.effective_role in 'super_admin,admin,accountant' %}
+            <button type="button" class="btn btn-outline-danger btn-sm"
+                    data-confirm-url="{% url 'expenses:delete' e.pk %}"
+                    data-confirm-message="Delete this expense record?">
+              <i class="bi bi-trash"></i>
+            </button>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8">{% include 'partials/empty_state.html' with title="No expenses found" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}

@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+{% block title %}{% if mode == 'create' %}Add Maintenance{% else %}Edit Maintenance{% endif %}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-wrench-adjustable me-2"></i>{% if mode == 'create' %}Record Vehicle Maintenance{% else %}Edit Maintenance Record{% endif %}</span>
+        <a href="{% url 'maintenance:list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+      </div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data" data-loading="true">
+          {% csrf_token %}
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Vehicle *</label>
+              <select name="vehicle" class="form-select" required>
+                <option value="">-- Select --</option>
+                {% for v in vehicles %}<option value="{{ v.pk }}" {% if record and record.vehicle_id == v.pk %}selected{% endif %}>{{ v.registration_number }} - {{ v.name }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Maintenance Type</label>
+              <select name="maintenance_type" class="form-select">
+                {% for val, lbl in type_choices %}<option value="{{ val }}" {% if record and record.maintenance_type == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Status</label>
+              <select name="status" class="form-select">
+                {% for val, lbl in status_choices %}<option value="{{ val }}" {% if record and record.status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+              </select>
+              <div class="form-text">Selecting "In Progress" sets vehicle status to Maintenance.</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Service Date *</label>
+              <input type="date" name="service_date" class="form-control" required value="{{ record.service_date|date:'Y-m-d'|default:today }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Odometer (KM)</label>
+              <input type="number" name="odometer_reading" class="form-control" value="{{ record.odometer_reading|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Service Cost (Rs.)</label>
+              <input type="number" step="0.01" name="service_cost" class="form-control" value="{{ record.service_cost|default:'0.00' }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Garage Name *</label>
+              <input type="text" name="garage_name" class="form-control" required value="{{ record.garage_name|default:'' }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Garage Contact</label>
+              <input type="text" name="garage_contact" class="form-control" value="{{ record.garage_contact|default:'' }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Oil Change Details</label>
+              <input type="text" name="oil_change_details" class="form-control" value="{{ record.oil_change_details|default:'' }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Tyre Replacement Details</label>
+              <input type="text" name="tyre_details" class="form-control" value="{{ record.tyre_details|default:'' }}">
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-semibold">Spare Parts Replaced</label>
+              <textarea name="spare_parts_details" class="form-control" rows="2">{{ record.spare_parts_details|default:'' }}</textarea>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Next Service Date</label>
+              <input type="date" name="next_service_date" class="form-control" value="{{ record.next_service_date|date:'Y-m-d'|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Next Service KM</label>
+              <input type="number" name="next_service_km" class="form-control" value="{{ record.next_service_km|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Bill / Receipt Upload</label>
+              <input type="file" name="receipt" class="form-control">
+            </div>
+            <div class="col-12">
+              <label class="form-label small">Description</label>
+              <textarea name="description" class="form-control" rows="2">{{ record.description|default:'' }}</textarea>
+            </div>
+          </div>
+          <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Save Maintenance</button>
+            <a href="{% url 'maintenance:list' %}" class="btn btn-light">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

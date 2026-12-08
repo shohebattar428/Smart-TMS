@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% block title %}My Profile{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-person-circle me-2"></i>My Profile</span>
+        <a href="{% url 'accounts:change_password' %}" class="btn btn-outline-primary btn-sm">
+          <i class="bi bi-key"></i> Change Password
+        </a>
+      </div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data" data-loading="true">
+          {% csrf_token %}
+          <div class="d-flex align-items-center gap-3 mb-4">
+            {% if user_obj.profile_image %}
+              <img src="{{ user_obj.profile_image.url }}" class="rounded-circle border" width="72" height="72" style="object-fit: cover;">
+            {% else %}
+              <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width: 72px; height: 72px;">
+                <i class="bi bi-person fs-2"></i>
+              </div>
+            {% endif %}
+            <div>
+              <h5 class="mb-0">{{ user_obj.username }}</h5>
+              <span class="badge bg-primary">{{ user_obj.get_effective_role_display }}</span>
+              {% if user_obj.organization %}
+                <span class="badge bg-light text-dark border">{{ user_obj.organization.name }}</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">First Name</label>
+              <input type="text" name="first_name" class="form-control" value="{{ user_obj.first_name }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Last Name</label>
+              <input type="text" name="last_name" class="form-control" value="{{ user_obj.last_name }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Email</label>
+              <input type="email" name="email" class="form-control" value="{{ user_obj.email }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Phone</label>
+              <input type="text" name="phone" class="form-control" value="{{ user_obj.phone }}">
+            </div>
+            <div class="col-12">
+              <label class="form-label fw-semibold">Profile Image</label>
+              <input type="file" name="profile_image" class="form-control" accept=".jpg,.jpeg,.png,.webp">
+            </div>
+          </div>
+          <div class="mt-4">
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

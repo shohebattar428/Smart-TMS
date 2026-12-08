@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+{% block title %}{% if mode == 'create' %}Add Driver{% else %}Edit {{ driver.full_name }}{% endif %}{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-person-badge me-2"></i>{% if mode == 'create' %}Add New Driver{% else %}Edit Driver: {{ driver.full_name }}{% endif %}</span>
+    <a href="{% url 'drivers:list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+  </div>
+  <div class="card-body">
+    <form method="post" enctype="multipart/form-data" data-loading="true">
+      {% csrf_token %}
+      <div class="row g-3">
+        {% if mode == 'create' and user.is_super_admin %}
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Organization *</label>
+          <select name="organization" class="form-select">
+            {% for org in organizations %}<option value="{{ org.pk }}">{{ org.name }}</option>{% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Branch</label>
+          <select name="branch" class="form-select">
+            <option value="">-- Select Branch --</option>
+            {% for br in branches %}<option value="{{ br.pk }}" {% if driver and driver.branch_id == br.pk %}selected{% endif %}>{{ br.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Full Name *</label>
+          <input type="text" name="full_name" class="form-control" required value="{{ driver.full_name|default:'' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Mobile Number *</label>
+          <input type="text" name="phone" class="form-control" required value="{{ driver.phone|default:'' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Email</label>
+          <input type="email" name="email" class="form-control" value="{{ driver.email|default:'' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Date of Birth</label>
+          <input type="date" name="date_of_birth" class="form-control" value="{{ driver.date_of_birth|date:'Y-m-d'|default:'' }}">
+        </div>
+        <div class="col-12">
+          <label class="form-label fw-semibold">Address</label>
+          <textarea name="address" class="form-control" rows="2">{{ driver.address|default:'' }}</textarea>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Driving Licence Number *</label>
+          <input type="text" name="licence_number" class="form-control" required value="{{ driver.licence_number|default:'' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Licence Expiry Date</label>
+          <input type="date" name="licence_expiry" class="form-control" value="{{ driver.licence_expiry|date:'Y-m-d'|default:'' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Licence Document</label>
+          <input type="file" name="licence_document" class="form-control">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Aadhaar Number</label>
+          <input type="text" name="aadhaar_number" class="form-control" value="{{ driver.aadhaar_number|default:'' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Aadhaar Document</label>
+          <input type="file" name="aadhaar_document" class="form-control">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Driver Photo</label>
+          <input type="file" name="profile_image" class="form-control" accept=".jpg,.jpeg,.png,.webp">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Joining Date</label>
+          <input type="date" name="joining_date" class="form-control" value="{{ driver.joining_date|date:'Y-m-d'|default:'' }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Salary Type</label>
+          <select name="salary_type" class="form-select">
+            {% for val, lbl in salary_type_choices %}<option value="{{ val }}" {% if driver and driver.salary_type == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Monthly / Per-Trip Rate (Rs.)</label>
+          <input type="number" step="0.01" name="base_salary" class="form-control" value="{{ driver.base_salary|default:'0.00' }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Status</label>
+          <select name="status" class="form-select">
+            {% for val, lbl in status_choices %}<option value="{{ val }}" {% if driver and driver.status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+          </select>
+        </div>
+
+        {% if mode == 'create' %}
+        <div class="col-12"><hr>
+          <div class="form-check mb-2">
+            <input type="checkbox" name="create_login" id="createDrvLogin" class="form-check-input">
+            <label class="form-check-label fw-semibold" for="createDrvLogin">Create Driver Portal Login Account</label>
+          </div>
+          <div class="row g-2">
+            <div class="col-md-4"><input type="text" name="portal_username" class="form-control" placeholder="Portal Username"></div>
+            <div class="col-md-4"><input type="password" name="portal_password" class="form-control" placeholder="Portal Password"></div>
+          </div>
+        </div>
+        {% endif %}
+        <div class="col-12"><label class="form-label small">Notes</label><textarea name="notes" class="form-control" rows="2">{{ driver.notes|default:'' }}</textarea></div>
+      </div>
+      <div class="mt-4 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Save Driver</button>
+        <a href="{% url 'drivers:list' %}" class="btn btn-light">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

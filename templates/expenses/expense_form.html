@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block title %}{% if mode == 'create' %}Add Expense{% else %}Edit Expense{% endif %}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-cash-stack me-2"></i>{% if mode == 'create' %}Record Expense{% else %}Edit Expense{% endif %}</span>
+        <a href="{% url 'expenses:list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+      </div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data" data-loading="true">
+          {% csrf_token %}
+          <div class="row g-3">
+            {% if mode == 'create' and user.is_super_admin %}
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Organization</label>
+              <select name="organization" class="form-select">{% for org in organizations %}<option value="{{ org.pk }}">{{ org.name }}</option>{% endfor %}</select>
+            </div>
+            {% endif %}
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Expense Category *</label>
+              <select name="category" class="form-select" required>
+                {% for val, lbl in category_choices %}<option value="{{ val }}" {% if expense and expense.category == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Amount (Rs.) *</label>
+              <input type="number" step="0.01" name="amount" class="form-control" required value="{{ expense.amount|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Expense Date *</label>
+              <input type="date" name="expense_date" class="form-control" required value="{{ expense.expense_date|date:'Y-m-d'|default:today }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Payment Method</label>
+              <select name="payment_method" class="form-select">
+                {% for val, lbl in payment_methods %}<option value="{{ val }}" {% if expense and expense.payment_method == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Vehicle (Optional)</label>
+              <select name="vehicle" class="form-select">
+                <option value="">-- General / None --</option>
+                {% for v in vehicles %}<option value="{{ v.pk }}" {% if expense and expense.vehicle_id == v.pk %}selected{% endif %}>{{ v.registration_number }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Trip (Optional)</label>
+              <select name="trip" class="form-select">
+                <option value="">-- None --</option>
+                {% for t in trips %}<option value="{{ t.pk }}" {% if expense and expense.trip_id == t.pk %}selected{% endif %}>{{ t.trip_id }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Branch</label>
+              <select name="branch" class="form-select">
+                <option value="">-- Optional --</option>
+                {% for br in branches %}<option value="{{ br.pk }}" {% if expense and expense.branch_id == br.pk %}selected{% endif %}>{{ br.name }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Reference / FASTag Txn ID</label>
+              <input type="text" name="reference_number" class="form-control" value="{{ expense.reference_number|default:'' }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Receipt Upload</label>
+              <input type="file" name="receipt" class="form-control">
+            </div>
+            <div class="col-12">
+              <label class="form-label fw-semibold">Description</label>
+              <textarea name="description" class="form-control" rows="2">{{ expense.description|default:'' }}</textarea>
+            </div>
+          </div>
+          <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Save Expense</button>
+            <a href="{% url 'expenses:list' %}" class="btn btn-light">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

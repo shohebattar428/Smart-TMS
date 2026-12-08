@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+{% block title %}My Invoices & Payments{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-receipt me-2 text-primary"></i>My Invoices & Payments</h4>
+  <a href="{% url 'dashboard:customer_portal' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header">Invoices</div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead><tr><th>Invoice No</th><th>LR No</th><th>Date</th><th>Total</th><th>Paid</th><th>Pending</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+      <tbody>
+        {% for inv in invoices %}
+        <tr>
+          <td class="fw-semibold">{{ inv.invoice_number }}</td>
+          <td>{{ inv.lr_number }}</td>
+          <td>{{ inv.invoice_date }}</td>
+          <td>Rs.{{ inv.total_amount }}</td>
+          <td class="text-success">Rs.{{ inv.paid_amount }}</td>
+          <td class="text-danger fw-bold">Rs.{{ inv.pending_amount }}</td>
+          <td><span class="badge bg-primary-subtle text-primary">{{ inv.get_status_display }}</span></td>
+          <td class="text-end text-nowrap">
+            <a href="{% url 'dashboard:customer_invoice_detail' inv.pk %}" class="btn btn-outline-primary btn-sm">View / Pay</a>
+            <a href="{% url 'dashboard:customer_invoice_detail' inv.pk %}?format=pdf" class="btn btn-outline-secondary btn-sm"><i class="bi bi-file-pdf"></i> PDF</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="text-center py-4 text-muted">No invoices found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">Payment History</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 small">
+      <thead><tr><th>Receipt No</th><th>Date</th><th>Invoice</th><th>Method</th><th>Reference</th><th>Amount</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for p in payments %}
+        <tr>
+          <td class="fw-semibold">{{ p.receipt_number }}</td>
+          <td>{{ p.payment_date }}</td>
+          <td>{{ p.invoice.invoice_number|default:"-" }}</td>
+          <td>{{ p.get_payment_method_display }}</td>
+          <td>{{ p.reference_number|default:"-" }}</td>
+          <td class="fw-bold">Rs.{{ p.amount }}</td>
+          <td><span class="badge bg-secondary-subtle text-dark">{{ p.get_status_display }}</span></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center py-3 text-muted">No payments recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block title %}Drivers{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-person-badge me-2 text-primary"></i>Driver Management</h4>
+  <div class="d-flex gap-2">
+    <a href="{% url 'drivers:attendance' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-calendar-check"></i> Attendance</a>
+    <a href="{% url 'drivers:salaries' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-wallet2"></i> Salaries</a>
+    <a href="{% url 'drivers:create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Add Driver</a>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-4"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Name, phone, licence, Aadhaar..."></div>
+      <div class="col-md-3">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All Status</option>
+          {% for val, lbl in status_choices %}<option value="{{ val }}" {% if status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <select name="salary_type" class="form-select form-select-sm">
+          <option value="">All Salary Types</option>
+          {% for val, lbl in salary_type_choices %}<option value="{{ val }}" {% if salary_type == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'drivers:list' %}?expiry=expiring" class="btn btn-outline-warning btn-sm">Licence Alerts</a>
+        <a href="{% url 'drivers:list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Driver</th>
+          <th>Mobile</th>
+          <th>Licence & Expiry</th>
+          <th>Salary Setup</th>
+          <th>Advance Balance</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in page_obj %}
+        <tr>
+          <td>
+            <a href="{% url 'drivers:detail' d.pk %}" class="fw-semibold text-decoration-none">{{ d.full_name }}</a>
+            {% if d.user %}<div class="small text-muted"><i class="bi bi-person-check"></i> Portal: {{ d.user.username }}</div>{% endif %}
+          </td>
+          <td>{{ d.phone }}</td>
+          <td>
+            {{ d.licence_number }}
+            {% if d.licence_expiry %}
+              <div class="small {% if d.is_licence_expired %}text-danger fw-bold{% elif d.is_licence_expiring_soon %}text-warning-emphasis fw-semibold{% else %}text-muted{% endif %}">
+                Exp: {{ d.licence_expiry }}
+              </div>
+            {% endif %}
+          </td>
+          <td>{{ d.get_salary_type_display }}<div class="small text-muted">Rs.{{ d.base_salary }}</div></td>
+          <td>Rs.{{ d.advance_balance }}</td>
+          <td><span class="badge {% if d.status == 'available' %}bg-success-subtle text-success{% elif d.status == 'on_trip' %}bg-info-subtle text-info-emphasis{% else %}bg-secondary-subtle text-dark{% endif %}">{{ d.get_status_display }}</span></td>
+          <td class="text-end text-nowrap">
+            <a href="{% url 'drivers:detail' d.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-eye"></i></a>
+            <a href="{% url 'drivers:edit' d.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i></a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7">{% include 'partials/empty_state.html' with title="No drivers found" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}

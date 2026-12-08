@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+{% block title %}Create Trip{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-signpost-split me-2"></i>Create & Dispatch Trip</span>
+        <a href="{% url 'trips:list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+      </div>
+      <div class="card-body">
+        <form method="post" data-loading="true">
+          {% csrf_token %}
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label fw-semibold">Booking *</label>
+              <select name="booking" id="tripBookingSelect" class="form-select" required>
+                <option value="">-- Select Booking --</option>
+                {% for b in bookings %}
+                  <option value="{{ b.pk }}"
+                          data-pickup="{{ b.pickup_address }}"
+                          data-delivery="{{ b.delivery_address }}"
+                          data-vehicle="{{ b.assigned_vehicle_id|default:'' }}"
+                          data-driver="{{ b.assigned_driver_id|default:'' }}"
+                          {% if selected_booking and selected_booking.pk == b.pk %}selected{% endif %}>
+                    {{ b.booking_id }} — {{ b.customer.name }} ({{ b.pickup_address|truncatechars:25 }} -> {{ b.delivery_address|truncatechars:25 }})
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Available Vehicle *</label>
+              <select name="vehicle" id="tripVehicleSelect" class="form-select" required>
+                <option value="">-- Select Available Vehicle --</option>
+                {% for v in vehicles %}
+                  <option value="{{ v.pk }}" data-odo="{{ v.current_odometer }}" {% if selected_booking and selected_booking.assigned_vehicle_id == v.pk %}selected{% endif %}>
+                    {{ v.registration_number }} — {{ v.name }} ({{ v.capacity_tons }}T)
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Available Driver *</label>
+              <select name="driver" id="tripDriverSelect" class="form-select" required>
+                <option value="">-- Select Available Driver --</option>
+                {% for d in drivers %}
+                  <option value="{{ d.pk }}" {% if selected_booking and selected_booking.assigned_driver_id == d.pk %}selected{% endif %}>
+                    {{ d.full_name }} ({{ d.licence_number }})
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Starting Location *</label>
+              <input type="text" name="starting_location" id="tripStartLoc" class="form-control" required value="{{ selected_booking.pickup_address|default:'' }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Destination *</label>
+              <input type="text" name="destination" id="tripDestLoc" class="form-control" required value="{{ selected_booking.delivery_address|default:'' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Starting KM *</label>
+              <input type="number" name="starting_km" id="tripStartKm" class="form-control" required min="0" value="0">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Expected Arrival</label>
+              <input type="datetime-local" name="expected_arrival" class="form-control">
+            </div>
+            <div class="col-md-4 d-flex align-items-end">
+              <div class="form-check mb-2">
+                <input type="checkbox" name="start_immediately" id="startImm" class="form-check-input">
+                <label class="form-check-label fw-semibold" for="startImm">Start Trip Immediately</label>
+              </div>
+            </div>
+            <div class="col-12">
+              <label class="form-label small">Loading Details</label>
+              <textarea name="loading_details" class="form-control" rows="2"></textarea>
+            </div>
+            <div class="col-12">
+              <label class="form-label small">Notes</label>
+              <textarea name="notes" class="form-control" rows="2"></textarea>
+            </div>
+          </div>
+          <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Create Trip</button>
+            <a href="{% url 'trips:list' %}" class="btn btn-light">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+const bkSel = document.getElementById('tripBookingSelect');
+const vehSel = document.getElementById('tripVehicleSelect');
+if (bkSel) {
+  bkSel.addEventListener('change', () => {
+    const opt = bkSel.selectedOptions[0];
+    if (!opt || !opt.value) return;
+    document.getElementById('tripStartLoc').value = opt.dataset.pickup || '';
+    document.getElementById('tripDestLoc').value = opt.dataset.delivery || '';
+    if (opt.dataset.vehicle) vehSel.value = opt.dataset.vehicle;
+    if (opt.dataset.driver) document.getElementById('tripDriverSelect').value = opt.dataset.driver;
+  });
+}
+if (vehSel) {
+  vehSel.addEventListener('change', () => {
+    const odo = vehSel.selectedOptions[0]?.dataset.odo;
+    if (odo) document.getElementById('tripStartKm').value = odo;
+  });
+}
+</script>
+{% endblock %}

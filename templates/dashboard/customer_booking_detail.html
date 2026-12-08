@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% block title %}Booking {{ booking.booking_id }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="fw-bold mb-0">Booking {{ booking.booking_id }} <span class="badge bg-primary">{{ booking.get_status_display }}</span></h4>
+  <a href="{% url 'dashboard:customer_portal' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card mb-3">
+      <div class="card-header">Shipment Details</div>
+      <div class="card-body small">
+        <div class="row g-2">
+          <div class="col-md-6"><strong>Pickup:</strong> {{ booking.pickup_address }}</div>
+          <div class="col-md-6"><strong>Delivery:</strong> {{ booking.delivery_address }}</div>
+          <div class="col-md-6"><strong>Material:</strong> {{ booking.material_description }} ({{ booking.weight }} {{ booking.weight_unit }}, Qty: {{ booking.quantity }})</div>
+          <div class="col-md-6"><strong>Expected Delivery:</strong> {{ booking.expected_delivery_date|default:"-" }}</div>
+          <div class="col-md-6"><strong>Vehicle:</strong> {{ booking.assigned_vehicle.registration_number|default:"Pending assignment" }}</div>
+          <div class="col-md-6"><strong>Driver:</strong> {{ booking.assigned_driver.full_name|default:"Pending assignment" }}</div>
+          <div class="col-md-4"><strong>Total Charges:</strong> Rs.{{ booking.total_charges }}</div>
+          <div class="col-md-4"><strong>Advance:</strong> Rs.{{ booking.advance_amount }}</div>
+          <div class="col-md-4"><strong>Balance:</strong> Rs.{{ booking.remaining_balance }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">Trip & Delivery Updates</div>
+      <div class="card-body">
+        {% for t in trips %}
+          <div class="border rounded p-3 mb-2">
+            <div class="d-flex justify-content-between">
+              <strong>{{ t.trip_id }} ({{ t.vehicle.registration_number }})</strong>
+              <span class="badge bg-info-subtle text-info-emphasis">{{ t.get_status_display }}</span>
+            </div>
+            <div class="small text-muted mt-1">{{ t.starting_location }} -> {{ t.destination }} | Distance: {{ t.total_distance }} KM</div>
+            {% if t.location_logs.all %}
+              <div class="mt-2 small">
+                <strong>Latest GPS Checkpoints:</strong>
+                {% for log in t.location_logs.all|slice:":3" %}
+                  <div>{{ log.recorded_at|date:"Y-m-d H:i" }} — ({{ log.latitude }}, {{ log.longitude }}) {{ log.location_note }}</div>
+                {% endfor %}
+              </div>
+            {% endif %}
+          </div>
+        {% empty %}
+          <p class="text-muted small mb-0">Trip has not been dispatched yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card text-center">
+      <div class="card-header">QR Tracking Code</div>
+      <div class="card-body">
+        <img src="{% url 'bookings:qr_code' booking.pk %}" alt="QR Code" class="img-fluid mb-2" style="max-width: 170px;">
+        <div class="small text-muted">Token: <code>{{ booking.tracking_token }}</code></div>
+        <a href="{% url 'bookings:track' booking.tracking_token %}" class="btn btn-outline-primary btn-sm mt-2">Open Public Tracker</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

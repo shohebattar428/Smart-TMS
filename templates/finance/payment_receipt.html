@@ -1,0 +1,31 @@
+{% extends 'base_print.html' %}
+{% block title %}Payment Receipt {{ payment.receipt_number }}{% endblock %}
+{% block content %}
+<div class="border p-4">
+  <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-3">
+    <div>
+      <h4 class="fw-bold text-primary mb-0">{{ payment.organization.name }}</h4>
+      <div class="small">{{ payment.organization.address }} | Ph: {{ payment.organization.phone }}</div>
+    </div>
+    <div class="text-end">
+      <h5 class="fw-bold mb-0">PAYMENT RECEIPT</h5>
+      <div class="small"><strong>Receipt No:</strong> {{ payment.receipt_number }}</div>
+      <div class="small"><strong>Date:</strong> {{ payment.payment_date }}</div>
+    </div>
+  </div>
+  <table class="table table-bordered small">
+    <tr><th style="width: 35%;">Party Type</th><td>{{ payment.get_party_type_display }}</td></tr>
+    <tr><th>Party Name</th><td>{% if payment.customer %}{{ payment.customer.name }}{% elif payment.driver %}{{ payment.driver.full_name }}{% elif payment.vehicle %}{{ payment.vehicle.owner_name|default:payment.vehicle.registration_number }}{% else %}-{% endif %}</td></tr>
+    <tr><th>Category</th><td>{{ payment.get_payment_category_display }}</td></tr>
+    <tr><th>Payment Method</th><td>{{ payment.get_payment_method_display }}</td></tr>
+    <tr><th>Reference Number</th><td>{{ payment.reference_number|default:"-" }}</td></tr>
+    <tr><th>Invoice / Booking</th><td>{{ payment.invoice.invoice_number|default:"-" }} / {{ payment.booking.booking_id|default:"-" }}</td></tr>
+    <tr><th>Status</th><td>{{ payment.get_status_display }}</td></tr>
+    <tr class="table-light fw-bold"><th>Amount</th><td>Rs.{{ payment.amount }}</td></tr>
+    <tr><th>Notes</th><td>{{ payment.notes|default:"-" }}</td></tr>
+  </table>
+  <div class="mt-4 d-flex justify-content-between small no-print">
+    <a href="?format=pdf" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-pdf"></i> Download PDF</a>
+  </div>
+</div>
+{% endblock %}

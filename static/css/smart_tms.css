@@ -1,0 +1,222 @@
+:root {
+  --tms-primary: #0d3b66;
+  --tms-primary-dark: #092a4a;
+  --tms-accent: #1d4ed8;
+  --tms-bg: #f1f5f9;
+  --tms-surface: #ffffff;
+  --tms-border: #e2e8f0;
+  --tms-text: #1e293b;
+  --tms-muted: #64748b;
+  --tms-sidebar-width: 260px;
+}
+
+body {
+  background-color: var(--tms-bg);
+  color: var(--tms-text);
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 0.93rem;
+}
+
+.tms-wrapper {
+  display: flex;
+  min-height: 100vh;
+}
+
+.tms-sidebar {
+  width: var(--tms-sidebar-width);
+  background: linear-gradient(180deg, var(--tms-primary) 0%, var(--tms-primary-dark) 100%);
+  color: #e2e8f0;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  z-index: 1030;
+  transition: transform 0.25s ease;
+}
+
+.tms-brand {
+  padding: 1.15rem 1.25rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  text-decoration: none;
+}
+
+.tms-nav-section {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+  padding: 0.9rem 1.25rem 0.35rem;
+  font-weight: 600;
+}
+
+.tms-sidebar .nav-link {
+  color: #cbd5e1;
+  padding: 0.55rem 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  border-left: 3px solid transparent;
+  font-size: 0.89rem;
+  transition: all 0.15s ease;
+}
+
+.tms-sidebar .nav-link:hover,
+.tms-sidebar .nav-link.active {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.1);
+  border-left-color: #60a5fa;
+}
+
+.tms-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tms-topbar {
+  background-color: var(--tms-surface);
+  border-bottom: 1px solid var(--tms-border);
+  padding: 0.7rem 1.5rem;
+  position: sticky;
+  top: 0;
+  z-index: 1020;
+}
+
+.tms-content {
+  padding: 1.5rem;
+  flex: 1;
+}
+
+.kpi-card {
+  background: var(--tms-surface);
+  border: 1px solid var(--tms-border);
+  border-radius: 0.75rem;
+  border-top: 3px solid var(--tms-primary);
+  padding: 1.05rem 1.15rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  height: 100%;
+}
+
+.kpi-card.kpi-success { border-top-color: #16a34a; }
+.kpi-card.kpi-danger { border-top-color: #dc2626; }
+.kpi-card.kpi-warning { border-top-color: #d97706; }
+.kpi-card.kpi-info { border-top-color: #0284c7; }
+
+.kpi-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--tms-muted);
+}
+
+.kpi-value {
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--tms-text);
+  margin-top: 0.25rem;
+}
+
+.card {
+  border: 1px solid var(--tms-border);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.card-header {
+  background-color: #ffffff;
+  border-bottom: 1px solid var(--tms-border);
+  font-weight: 600;
+  padding: 0.85rem 1.15rem;
+}
+
+.table thead th {
+  background-color: #f8fafc;
+  color: #475569;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom-width: 1px;
+  white-space: nowrap;
+}
+
+.btn-primary {
+  background-color: var(--tms-primary);
+  border-color: var(--tms-primary);
+}
+.btn-primary:hover {
+  background-color: var(--tms-primary-dark);
+  border-color: var(--tms-primary-dark);
+}
+
+.signature-pad-wrap {
+  border: 2px dashed #94a3b8;
+  border-radius: 0.5rem;
+  background-color: #ffffff;
+  touch-action: none;
+}
+
+.signature-pad-canvas {
+  width: 100%;
+  height: 160px;
+  display: block;
+  cursor: crosshair;
+}
+
+.auth-bg {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #0d3b66 0%, #1e40af 55%, #0f172a 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.tms-loader-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.35);
+  z-index: 2000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 991.98px) {
+  .tms-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    transform: translateX(-100%);
+  }
+  .tms-sidebar.show {
+    transform: translateX(0);
+  }
+  .tms-content {
+    padding: 1rem;
+  }
+}
+
+@media print {
+  .no-print,
+  .tms-sidebar,
+  .tms-topbar {
+    display: none !important;
+  }
+  .tms-content {
+    padding: 0 !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}

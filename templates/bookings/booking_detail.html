@@ -1,0 +1,131 @@
+{% extends 'base.html' %}
+{% block title %}Booking {{ booking.booking_id }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">{{ booking.booking_id }} <span class="badge bg-primary">{{ booking.get_status_display }}</span></h4>
+    <div class="small text-muted">Customer: <a href="{% url 'customers:detail' booking.customer.pk %}">{{ booking.customer.name }}</a> | Date: {{ booking.booking_date }}</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if booking.status == 'pending' %}
+    <form method="post" action="{% url 'bookings:confirm' booking.pk %}" class="d-inline">
+      {% csrf_token %}<button type="submit" class="btn btn-success btn-sm">Confirm Booking</button>
+    </form>
+    {% endif %}
+    {% if booking.status != 'cancelled' and booking.status != 'delivered' %}
+      <a href="{% url 'trips:create' %}?booking={{ booking.pk }}" class="btn btn-primary btn-sm"><i class="bi bi-signpost-split"></i> Create Trip</a>
+    {% endif %}
+    <a href="{% url 'finance:invoice_create' %}?booking={{ booking.pk }}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-plus"></i> Generate Invoice</a>
+    <a href="{% url 'bookings:edit' booking.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i> Edit</a>
+    <a href="{% url 'bookings:list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card mb-3">
+      <div class="card-header">Route, Material & Charges</div>
+      <div class="card-body small">
+        <div class="row g-2">
+          <div class="col-md-6">
+            <strong>Pickup:</strong> {{ booking.pickup_address }}
+            <div><a target="_blank" href="https://www.google.com/maps/search/?api=1&query={{ booking.pickup_address|urlencode }}" class="small">Open Pickup in Maps</a></div>
+          </div>
+          <div class="col-md-6">
+            <strong>Delivery:</strong> {{ booking.delivery_address }}
+            <div><a target="_blank" href="https://www.google.com/maps/search/?api=1&query={{ booking.delivery_address|urlencode }}" class="small">Open Delivery in Maps</a></div>
+          </div>
+          <div class="col-md-6"><strong>Material:</strong> {{ booking.material_description }} ({{ booking.weight }} {{ booking.weight_unit }}, Qty {{ booking.quantity }})</div>
+          <div class="col-md-6"><strong>Est. Distance:</strong> {{ booking.estimated_distance_km|default:"-" }} KM | <strong>Expected Delivery:</strong> {{ booking.expected_delivery_date|default:"-" }}</div>
+          <div class="col-md-3"><strong>Transport:</strong> Rs.{{ booking.transport_charges }}</div>
+          <div class="col-md-3"><strong>Loading/Unloading:</strong> Rs.{{ booking.loading_charges|add:booking.unloading_charges }}</div>
+          <div class="col-md-3"><strong>Total Charges:</strong> Rs.{{ booking.total_charges }}</div>
+          <div class="col-md-3"><strong>Advance / Bal:</strong> Rs.{{ booking.advance_amount }} / Rs.{{ booking.remaining_balance }}</div>
+        </div>
+      </div>
+    </div>
+
+    {% if booking.status != 'cancelled' and booking.status != 'delivered' %}
+    <div class="card mb-3">
+      <div class="card-header">Assign / Update Vehicle & Driver</div>
+      <div class="card-body">
+        <form method="post" action="{% url 'bookings:assign' booking.pk %}" class="row g-2 align-items-end">
+          {% csrf_token %}
+          <div class="col-md-5">
+            <label class="form-label small fw-semibold">Available Vehicle</label>
+            <select name="assigned_vehicle" class="form-select form-select-sm" required>
+              <option value="">-- Select --</option>
+              {% for v in available_vehicles %}<option value="{{ v.pk }}">{{ v.registration_number }} ({{ v.name }})</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label small fw-semibold">Available Driver</label>
+            <select name="assigned_driver" class="form-select form-select-sm" required>
+              <option value="">-- Select --</option>
+              {% for d in available_drivers %}<option value="{{ d.pk }}">{{ d.full_name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-md-2"><button type="submit" class="btn btn-primary btn-sm w-100">Assign</button></div>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card mb-3">
+      <div class="card-header">Trips for this Booking</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead><tr><th>Trip ID</th><th>Vehicle</th><th>Driver</th><th>Distance</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for t in trips %}
+            <tr><td><a href="{% url 'trips:detail' t.pk %}">{{ t.trip_id }}</a></td><td>{{ t.vehicle.registration_number }}</td><td>{{ t.driver.full_name }}</td><td>{{ t.total_distance }} KM</td><td>{{ t.get_status_display }}</td></tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-muted py-3">No trips created yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">Invoices & Payments</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead><tr><th>Invoice</th><th>LR No</th><th>Total</th><th>Paid</th><th>Pending</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for inv in invoices %}
+            <tr><td><a href="{% url 'finance:invoice_detail' inv.pk %}">{{ inv.invoice_number }}</a></td><td>{{ inv.lr_number }}</td><td>Rs.{{ inv.total_amount }}</td><td>Rs.{{ inv.paid_amount }}</td><td>Rs.{{ inv.pending_amount }}</td><td>{{ inv.get_status_display }}</td></tr>
+            {% empty %}
+            <tr><td colspan="6" class="text-center text-muted py-3">No invoices generated yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card text-center mb-3">
+      <div class="card-header">Booking / LR QR Tracker</div>
+      <div class="card-body">
+        <img src="{% url 'bookings:qr_code' booking.pk %}" alt="QR" class="img-fluid mb-2" style="max-width: 170px;">
+        <div class="small text-muted mb-2">Token: <code>{{ booking.tracking_token }}</code></div>
+        <a href="{% url 'bookings:track' booking.tracking_token %}" target="_blank" class="btn btn-outline-primary btn-sm">Open Tracking Page</a>
+      </div>
+    </div>
+
+    {% if booking.status != 'cancelled' and booking.status != 'delivered' %}
+    <div class="card border-danger">
+      <div class="card-header text-danger">Cancel Booking</div>
+      <div class="card-body">
+        <form method="post" action="{% url 'bookings:cancel' booking.pk %}">
+          {% csrf_token %}
+          <textarea name="cancellation_reason" class="form-control form-control-sm mb-2" rows="2" placeholder="Reason for cancellation"></textarea>
+          <button type="submit" class="btn btn-outline-danger btn-sm w-100">Cancel Booking</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

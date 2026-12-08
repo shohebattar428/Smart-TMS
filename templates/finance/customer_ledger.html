@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block title %}Customer Ledger{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-book me-2 text-primary"></i>Customer Ledger</h4>
+  <form method="get" class="d-flex gap-2">
+    <select name="customer" class="form-select form-select-sm" onchange="this.form.submit()">
+      {% for c in customers %}<option value="{{ c.pk }}" {% if selected_customer and selected_customer.pk == c.pk %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+    </select>
+  </form>
+</div>
+
+{% if selected_customer %}
+<div class="card">
+  <div class="card-header d-flex justify-content-between">
+    <span>Ledger for <strong>{{ selected_customer.name }}</strong></span>
+    <span class="fw-bold">Closing Balance: <span class="{% if closing_balance > 0 %}text-danger{% else %}text-success{% endif %}">Rs.{{ closing_balance|floatformat:2 }}</span></span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead><tr><th>Date</th><th>Type</th><th>Reference</th><th>Description</th><th class="text-end">Debit (Rs.)</th><th class="text-end">Credit (Rs.)</th><th class="text-end">Balance (Rs.)</th></tr></thead>
+      <tbody>
+        {% for row in entries %}
+        <tr>
+          <td>{{ row.date }}</td>
+          <td>{{ row.type }}</td>
+          <td class="fw-semibold">{{ row.reference }}</td>
+          <td>{{ row.description }}</td>
+          <td class="text-end text-danger">{% if row.debit %}{{ row.debit|floatformat:2 }}{% else %}-{% endif %}</td>
+          <td class="text-end text-success">{% if row.credit %}{{ row.credit|floatformat:2 }}{% else %}-{% endif %}</td>
+          <td class="text-end fw-bold">{{ row.balance|floatformat:2 }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center py-4 text-muted">No ledger transactions for this customer.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+  <div class="card"><div class="card-body">{% include 'partials/empty_state.html' with title="No customers available" %}</div></div>
+{% endif %}
+{% endblock %}

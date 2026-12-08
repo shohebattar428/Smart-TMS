@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% block title %}Branches{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-diagram-3 me-2 text-primary"></i>Organization Branches</h4>
+  <a href="{% url 'organizations:branch_create' %}" class="btn btn-primary btn-sm">
+    <i class="bi bi-plus-lg"></i> Add Branch
+  </a>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Branch</th>
+          <th>Company</th>
+          <th>Manager</th>
+          <th>Contact</th>
+          <th>City / Address</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for br in branches %}
+        <tr>
+          <td>
+            <div class="fw-semibold">{{ br.name }}</div>
+            <span class="badge bg-light text-dark border">{{ br.code }}</span>
+            {% if br.is_head_office %}<span class="badge bg-info-subtle text-info-emphasis">Head Office</span>{% endif %}
+          </td>
+          <td>{{ br.organization.name }}</td>
+          <td>{{ br.manager_name|default:"-" }}</td>
+          <td>{{ br.phone|default:"-" }}<div class="small text-muted">{{ br.email }}</div></td>
+          <td>{{ br.city|default:"-" }}<div class="small text-muted">{{ br.address|truncatechars:45 }}</div></td>
+          <td>
+            {% if br.is_active %}<span class="badge bg-success-subtle text-success">Active</span>
+            {% else %}<span class="badge bg-danger-subtle text-danger">Inactive</span>{% endif %}
+          </td>
+          <td class="text-end text-nowrap">
+            <a href="{% url 'organizations:branch_edit' br.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i></a>
+            <button type="button" class="btn btn-outline-danger btn-sm"
+                    data-confirm-url="{% url 'organizations:branch_delete' br.pk %}"
+                    data-confirm-message="Delete branch {{ br.name }}?">
+              <i class="bi bi-trash"></i>
+            </button>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7">{% include 'partials/empty_state.html' with title="No branches found" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

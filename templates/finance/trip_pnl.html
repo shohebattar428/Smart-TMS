@@ -1,0 +1,94 @@
+{% extends 'base.html' %}
+{% block title %}Trip-Wise Profit & Loss{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-graph-up-arrow me-2 text-primary"></i>Trip-Wise Profit & Loss</h4>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-4"><div class="kpi-card kpi-success"><div class="kpi-label">Total Trip Income</div><div class="kpi-value text-success">Rs.{{ total_income|floatformat:2 }}</div></div></div>
+  <div class="col-md-4"><div class="kpi-card kpi-danger"><div class="kpi-label">Total Trip Expenses</div><div class="kpi-value text-danger">Rs.{{ total_expense|floatformat:2 }}</div></div></div>
+  <div class="col-md-4"><div class="kpi-card {% if net_profit >= 0 %}kpi-info{% else %}kpi-danger{% endif %}"><div class="kpi-label">Net Business Profit</div><div class="kpi-value">Rs.{{ net_profit|floatformat:2 }}</div></div></div>
+</div>
+
+<!-- Interactive Trip Profit Calculator (PDF Page 4) -->
+<div class="card mb-4">
+  <div class="card-header"><i class="bi bi-calculator me-2 text-primary"></i>Interactive Trip Profit Calculator</div>
+  <div class="card-body">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-2"><label class="form-label small fw-semibold">Income (Rs.)</label><input type="number" step="0.01" id="calcInc" class="form-control form-control-sm pnl-calc" value="25000"></div>
+      <div class="col-md-2"><label class="form-label small fw-semibold">Diesel (Rs.)</label><input type="number" step="0.01" id="calcDiesel" class="form-control form-control-sm pnl-calc" value="7500"></div>
+      <div class="col-md-2"><label class="form-label small fw-semibold">Toll (Rs.)</label><input type="number" step="0.01" id="calcToll" class="form-control form-control-sm pnl-calc" value="1800"></div>
+      <div class="col-md-2"><label class="form-label small fw-semibold">Driver Exp (Rs.)</label><input type="number" step="0.01" id="calcDrv" class="form-control form-control-sm pnl-calc" value="2200"></div>
+      <div class="col-md-2"><label class="form-label small fw-semibold">Other Exp (Rs.)</label><input type="number" step="0.01" id="calcOther" class="form-control form-control-sm pnl-calc" value="1000"></div>
+      <div class="col-md-2">
+        <div class="p-2 rounded bg-light border text-center">
+          <div class="small text-muted">Net Profit</div>
+          <div id="calcProfitOut" class="fw-bold text-primary fs-6">Rs.12500.00</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-3">
+        <select name="vehicle" class="form-select form-select-sm">
+          <option value="">All Vehicles</option>
+          {% for v in vehicles %}<option value="{{ v.pk }}" {% if vehicle_id == v.pk|stringformat:"s" %}selected{% endif %}>{{ v.registration_number }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <select name="driver" class="form-select form-select-sm">
+          <option value="">All Drivers</option>
+          {% for d in drivers %}<option value="{{ d.pk }}" {% if driver_id == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.full_name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2"><input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm"></div>
+      <div class="col-md-2"><input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm"></div>
+      <div class="col-md-2 d-flex gap-1"><button type="submit" class="btn btn-primary btn-sm">Filter</button><a href="{% url 'finance:trip_pnl' %}" class="btn btn-outline-secondary btn-sm">Reset</a></div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead><tr><th>Trip ID</th><th>Vehicle</th><th>Driver</th><th>Income</th><th>Diesel</th><th>Toll/FASTag</th><th>Driver</th><th>Other</th><th>Total Exp</th><th>Net Profit</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td><a href="{% url 'trips:detail' r.trip.pk %}" class="fw-semibold">{{ r.trip.trip_id }}</a></td>
+          <td>{{ r.trip.vehicle.registration_number }}</td>
+          <td>{{ r.trip.driver.full_name }}</td>
+          <td class="text-success fw-semibold">Rs.{{ r.income|floatformat:2 }}</td>
+          <td>Rs.{{ r.diesel|floatformat:2 }}</td>
+          <td>Rs.{{ r.toll|floatformat:2 }}</td>
+          <td>Rs.{{ r.driver_exp|floatformat:2 }}</td>
+          <td>Rs.{{ r.other_exp|floatformat:2 }}</td>
+          <td class="text-danger">Rs.{{ r.total_expense|floatformat:2 }}</td>
+          <td class="fw-bold {% if r.profit >= 0 %}text-primary{% else %}text-danger{% endif %}">Rs.{{ r.profit|floatformat:2 }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="10">{% include 'partials/empty_state.html' with title="No trips available for P&L analysis" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+document.querySelectorAll('.pnl-calc').forEach((el) => {
+  el.addEventListener('input', () => {
+    const g = (id) => parseFloat(document.getElementById(id).value || 0) || 0;
+    const profit = g('calcInc') - (g('calcDiesel') + g('calcToll') + g('calcDrv') + g('calcOther'));
+    const out = document.getElementById('calcProfitOut');
+    out.textContent = 'Rs.' + profit.toFixed(2);
+    out.className = 'fw-bold fs-6 ' + (profit >= 0 ? 'text-primary' : 'text-danger');
+  });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-bell me-2 text-primary"></i>Notifications & Reminders</h4>
+    <span class="small text-muted">Unread: {{ unread_count }}</span>
+  </div>
+  <div class="d-flex gap-2">
+    {% if user.effective_role in 'super_admin,admin,transport_manager,accountant' %}
+    <form method="post" action="{% url 'notifications:sync_reminders' %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-repeat"></i> Check Expiry & Payment Reminders</button>
+    </form>
+    {% endif %}
+    <form method="post" action="{% url 'notifications:mark_all_read' %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-secondary btn-sm">Mark All Read</button>
+    </form>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-4">
+        <select name="category" class="form-select form-select-sm">
+          <option value="">All Categories</option>
+          {% for val, lbl in category_choices %}<option value="{{ val }}" {% if selected_category == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All</option>
+          <option value="unread" {% if selected_status == 'unread' %}selected{% endif %}>Unread</option>
+          <option value="read" {% if selected_status == 'read' %}selected{% endif %}>Read</option>
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'notifications:list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  {% csrf_token %}
+  <div class="list-group list-group-flush">
+    {% for n in page_obj %}
+    <div class="list-group-item d-flex justify-content-between align-items-start gap-3 notif-row {% if not n.is_read %}bg-light fw-semibold{% endif %}">
+      <div>
+        <div>
+          <span class="badge bg-primary-subtle text-primary me-1">{{ n.get_category_display }}</span>
+          {% if n.link %}
+            <a href="{% url 'notifications:mark_read' n.pk %}?follow=1" class="text-decoration-none">{{ n.title }}</a>
+          {% else %}
+            {{ n.title }}
+          {% endif %}
+        </div>
+        <div class="small text-muted fw-normal mt-1">{{ n.message }}</div>
+        <div class="text-muted fw-normal" style="font-size: 0.76rem;">{{ n.created_at|date:"Y-m-d H:i" }}</div>
+      </div>
+      {% if not n.is_read %}
+      <button type="button" class="btn btn-outline-primary btn-sm js-mark-notif-read text-nowrap" data-url="{% url 'notifications:mark_read' n.pk %}">
+        Mark Read
+      </button>
+      {% endif %}
+    </div>
+    {% empty %}
+      <div class="p-4">{% include 'partials/empty_state.html' with title="No notifications" %}</div>
+    {% endfor %}
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}

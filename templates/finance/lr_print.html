@@ -1,0 +1,47 @@
+{% extends 'base_print.html' %}
+{% block title %}Lorry Receipt {{ invoice.lr_number }}{% endblock %}
+{% block content %}
+<div class="border p-4">
+  <div class="d-flex justify-content-between align-items-center border-bottom pb-3 mb-3">
+    <div>
+      <h3 class="fw-bold text-primary mb-0">{{ invoice.organization.name }}</h3>
+      <div class="small">{{ invoice.organization.address }} | Ph: {{ invoice.organization.phone }}</div>
+      {% if invoice.organization.gst_number %}<div class="small">GSTIN: {{ invoice.organization.gst_number }}</div>{% endif %}
+    </div>
+    <div class="text-end">
+      <h4 class="fw-bold mb-1">LORRY RECEIPT (LR)</h4>
+      <div><strong>LR Number:</strong> {{ invoice.lr_number }}</div>
+      <div class="small"><strong>Date:</strong> {{ invoice.invoice_date }}</div>
+    </div>
+  </div>
+
+  <div class="row g-3 small mb-3">
+    <div class="col-md-8">
+      <table class="table table-bordered table-sm mb-0">
+        <tr><th>Consignor / Customer</th><td>{{ invoice.customer.name }} ({{ invoice.customer.mobile }})</td></tr>
+        <tr><th>Pickup Location</th><td>{% if invoice.booking %}{{ invoice.booking.pickup_address }}{% else %}-{% endif %}</td></tr>
+        <tr><th>Delivery Destination</th><td>{% if invoice.booking %}{{ invoice.booking.delivery_address }}{% else %}-{% endif %}</td></tr>
+        <tr><th>Material & Weight</th><td>{% if invoice.booking %}{{ invoice.booking.material_description }} — {{ invoice.booking.weight }} {{ invoice.booking.weight_unit }} (Qty: {{ invoice.booking.quantity }}){% else %}-{% endif %}</td></tr>
+        <tr><th>Vehicle Number</th><td>{% if invoice.booking and invoice.booking.assigned_vehicle %}{{ invoice.booking.assigned_vehicle.registration_number }}{% elif invoice.trip %}{{ invoice.trip.vehicle.registration_number }}{% else %}-{% endif %}</td></tr>
+        <tr><th>Driver</th><td>{% if invoice.booking and invoice.booking.assigned_driver %}{{ invoice.booking.assigned_driver.full_name }} ({{ invoice.booking.assigned_driver.phone }}){% elif invoice.trip %}{{ invoice.trip.driver.full_name }}{% else %}-{% endif %}</td></tr>
+        <tr><th>E-Way Bill No</th><td>{{ invoice.eway_bill_number|default:"-" }}</td></tr>
+        <tr><th>Freight Total</th><td><strong>Rs.{{ invoice.total_amount }}</strong> (Paid: Rs.{{ invoice.paid_amount }} | Balance: Rs.{{ invoice.pending_amount }})</td></tr>
+      </table>
+    </div>
+    <div class="col-md-4 text-center">
+      {% if invoice.booking %}
+        <div class="border p-2 rounded">
+          <img src="{% url 'bookings:qr_code' invoice.booking.pk %}" alt="LR QR Code" class="img-fluid" style="max-width: 150px;">
+          <div class="small text-muted mt-1">Scan to Track Shipment<br><code>{{ invoice.booking.tracking_token }}</code></div>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="row mt-4 pt-3 small">
+    <div class="col-4 text-center"><div class="border-top pt-2">Consignor Signature</div></div>
+    <div class="col-4 text-center"><div class="border-top pt-2">Driver Signature</div></div>
+    <div class="col-4 text-center"><div class="border-top pt-2">Authorized Signatory</div></div>
+  </div>
+</div>
+{% endblock %}

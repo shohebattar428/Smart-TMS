@@ -1,0 +1,179 @@
+{% extends 'base.html' %}
+{% block title %}Trip {{ trip.trip_id }} | Driver Portal{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="fw-bold mb-0">Trip {{ trip.trip_id }} <span class="badge bg-primary">{{ trip.get_status_display }}</span></h4>
+    <div class="small text-muted">{{ trip.starting_location }} -> {{ trip.destination }} | Vehicle: {{ trip.vehicle.registration_number }}</div>
+  </div>
+  <a href="{% url 'dashboard:driver_portal' %}" class="btn btn-outline-secondary btn-sm">Back to Portal</a>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card mb-3">
+      <div class="card-header">Trip Operations</div>
+      <div class="card-body">
+        <div class="row small mb-3">
+          <div class="col-6"><strong>Booking:</strong> {{ trip.booking.booking_id }}</div>
+          <div class="col-6"><strong>Customer:</strong> {{ trip.booking.customer.name }}</div>
+          <div class="col-6 mt-2"><strong>Starting KM:</strong> {{ trip.starting_km }}</div>
+          <div class="col-6 mt-2"><strong>Ending KM:</strong> {{ trip.ending_km|default:"-" }}</div>
+          <div class="col-6 mt-2"><strong>Distance:</strong> {{ trip.total_distance }} KM</div>
+        </div>
+
+        {% if trip.status == 'scheduled' %}
+        <form method="post" class="border rounded p-3 bg-light mb-3">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="start">
+          <label class="form-label small fw-semibold">Confirm Starting KM</label>
+          <div class="input-group">
+            <input type="number" name="starting_km" class="form-control" value="{{ trip.starting_km }}" min="0" required>
+            <button type="submit" class="btn btn-success">Start Trip</button>
+          </div>
+        </form>
+        {% endif %}
+
+        {% if trip.status in 'in_transit,loading,unloading' %}
+        <form method="post" class="border rounded p-3 bg-light mb-3">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="update_status">
+          <label class="form-label small fw-semibold">Update Trip Stage</label>
+          <div class="input-group mb-2">
+            <select name="status" class="form-select">
+              <option value="in_transit" {% if trip.status == 'in_transit' %}selected{% endif %}>In Transit</option>
+              <option value="loading" {% if trip.status == 'loading' %}selected{% endif %}>Loading</option>
+              <option value="unloading" {% if trip.status == 'unloading' %}selected{% endif %}>Unloading</option>
+            </select>
+            <button type="submit" class="btn btn-primary">Update</button>
+          </div>
+          <input type="text" name="loading_details" class="form-control form-control-sm" placeholder="Loading / unloading remarks" value="{{ trip.loading_details }}">
+        </form>
+
+        <form method="post" enctype="multipart/form-data" class="border rounded p-3">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="complete">
+          <h6 class="fw-bold mb-2">Complete Trip & Delivery Confirmation</h6>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Ending KM *</label>
+            <input type="number" name="ending_km" class="form-control" min="{{ trip.starting_km }}" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Delivery Proof Photo</label>
+            <input type="file" name="delivery_proof" class="form-control" accept=".jpg,.jpeg,.png,.webp">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Receiver Name</label>
+            <input type="text" name="confirmed_by_name" class="form-control" placeholder="Person confirming delivery">
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold d-flex justify-content-between">
+              <span>Customer Digital Signature</span>
+              <button type="button" id="clearDriverSig" class="btn btn-link btn-sm p-0">Clear</button>
+            </label>
+            <div class="signature-pad-wrap">
+              <canvas class="signature-pad-canvas js-signature-pad" data-target-input="driverSigData" data-clear-btn="clearDriverSig"></canvas>
+            </div>
+            <input type="hidden" name="signature_data" id="driverSigData">
+          </div>
+          <button type="submit" class="btn btn-success w-100">Complete & End Trip</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- GPS Check-in -->
+    <div class="card">
+      <div class="card-header">Submit GPS Location Update</div>
+      <div class="card-body">
+        <form method="post" action="{% url 'trips:gps_update' trip.pk %}" class="row g-2">
+          {% csrf_token %}
+          <div class="col-md-4"><input type="number" step="0.000001" name="latitude" class="form-control form-control-sm" placeholder="Latitude" required></div>
+          <div class="col-md-4"><input type="number" step="0.000001" name="longitude" class="form-control form-control-sm" placeholder="Longitude" required></div>
+          <div class="col-md-4"><input type="text" name="location_note" class="form-control form-control-sm" placeholder="Location / Checkpoint"></div>
+          <div class="col-12"><button type="submit" class="btn btn-outline-primary btn-sm">Log Location</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <!-- Submit Fuel Bill -->
+    <div class="card mb-3">
+      <div class="card-header">Upload Fuel / Diesel Bill</div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data" class="row g-2">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_fuel">
+          <div class="col-md-4">
+            <label class="form-label small">Litres *</label>
+            <input type="number" step="0.01" name="quantity_litres" class="form-control form-control-sm" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small">Rate/L *</label>
+            <input type="number" step="0.01" name="rate_per_litre" class="form-control form-control-sm" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small">Odometer</label>
+            <input type="number" name="odometer_reading" class="form-control form-control-sm">
+          </div>
+          <div class="col-md-6">
+            <input type="text" name="fuel_station" class="form-control form-control-sm" placeholder="Petrol pump name">
+          </div>
+          <div class="col-md-6">
+            <input type="file" name="receipt" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.pdf">
+          </div>
+          <div class="col-12">
+            <button type="submit" class="btn btn-primary btn-sm">Submit Fuel Bill</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Submit Trip Expense -->
+    <div class="card mb-3">
+      <div class="card-header">Add Trip Expense (Toll, Food, Parking, etc.)</div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data" class="row g-2">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_expense">
+          <div class="col-md-4">
+            <select name="category" class="form-select form-select-sm">
+              {% for val, lbl in expense_categories %}
+                <option value="{{ val }}">{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <input type="number" step="0.01" name="amount" class="form-control form-control-sm" placeholder="Amount (Rs.)" required>
+          </div>
+          <div class="col-md-4">
+            <input type="file" name="receipt" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.pdf">
+          </div>
+          <div class="col-12">
+            <input type="text" name="description" class="form-control form-control-sm" placeholder="Description">
+          </div>
+          <div class="col-12">
+            <button type="submit" class="btn btn-outline-primary btn-sm">Add Expense</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Logged Trip Expenses -->
+    <div class="card">
+      <div class="card-header">Trip Expenses Logged</div>
+      <ul class="list-group list-group-flush small">
+        {% for e in expenses %}
+        <li class="list-group-item d-flex justify-content-between">
+          <span>{{ e.get_category_display }} — {{ e.description|truncatechars:45 }}</span>
+          <strong>Rs.{{ e.amount }}</strong>
+        </li>
+        {% empty %}
+        <li class="list-group-item text-muted text-center py-3">No expenses recorded for this trip.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

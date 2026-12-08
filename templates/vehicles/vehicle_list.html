@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+{% block title %}Vehicles{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-truck me-2 text-primary"></i>Vehicle Fleet</h4>
+  <a href="{% url 'vehicles:create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Add Vehicle</a>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-3"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Reg no, name, owner..."></div>
+      <div class="col-md-2">
+        <select name="vehicle_type" class="form-select form-select-sm">
+          <option value="">All Types</option>
+          {% for val, lbl in type_choices %}<option value="{{ val }}" {% if v_type == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <select name="ownership_type" class="form-select form-select-sm">
+          <option value="">All Ownership</option>
+          {% for val, lbl in ownership_choices %}<option value="{{ val }}" {% if ownership == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All Status</option>
+          {% for val, lbl in status_choices %}<option value="{{ val }}" {% if status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'vehicles:list' %}?expiry=expiring" class="btn btn-outline-warning btn-sm">Expiring</a>
+        <a href="{% url 'vehicles:list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Registration</th>
+          <th>Vehicle</th>
+          <th>Type</th>
+          <th>Ownership</th>
+          <th>Capacity</th>
+          <th>Document Alerts</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for v in page_obj %}
+        <tr>
+          <td class="fw-bold"><a href="{% url 'vehicles:detail' v.pk %}" class="text-decoration-none">{{ v.registration_number }}</a></td>
+          <td>{{ v.name }}<div class="small text-muted">{{ v.brand }} {{ v.model_name }}</div></td>
+          <td>{{ v.get_vehicle_type_display }}</td>
+          <td>
+            {{ v.get_ownership_type_display }}
+            {% if v.ownership_type == 'rented' and v.owner_name %}<div class="small text-muted">{{ v.owner_name }}</div>{% endif %}
+          </td>
+          <td>{{ v.capacity_tons }} T</td>
+          <td>
+            {% with alerts=v.get_expiring_documents %}
+              {% if alerts %}
+                <span class="badge bg-danger-subtle text-danger">{{ alerts|length }} expiring/expired</span>
+              {% else %}
+                <span class="badge bg-success-subtle text-success">Valid</span>
+              {% endif %}
+            {% endwith %}
+          </td>
+          <td>
+            <span class="badge {% if v.status == 'available' %}bg-success-subtle text-success{% elif v.status == 'on_trip' %}bg-info-subtle text-info-emphasis{% elif v.status == 'maintenance' %}bg-warning-subtle text-warning-emphasis{% else %}bg-secondary-subtle text-dark{% endif %}">
+              {{ v.get_status_display }}
+            </span>
+          </td>
+          <td class="text-end text-nowrap">
+            <a href="{% url 'vehicles:detail' v.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-eye"></i></a>
+            <a href="{% url 'vehicles:edit' v.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i></a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8">{% include 'partials/empty_state.html' with title="No vehicles found" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}

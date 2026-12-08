@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+{% block title %}Customer Portal{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-person-workspace me-2 text-primary"></i>Customer Portal</h4>
+  <a href="{% url 'dashboard:customer_booking_create' %}" class="btn btn-primary btn-sm">
+    <i class="bi bi-plus-lg"></i> New Booking Request
+  </a>
+</div>
+
+{% if not customer %}
+  <div class="alert alert-warning">Your account is not linked to a customer profile yet. Contact support.</div>
+{% else %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Total Bookings</div><div class="kpi-value">{{ total_bookings }}</div><div class="small text-muted">{{ active_bookings }} active</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-info"><div class="kpi-label">Total Billed</div><div class="kpi-value">Rs.{{ total_billed|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-success"><div class="kpi-label">Total Paid</div><div class="kpi-value text-success">Rs.{{ total_paid|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-warning"><div class="kpi-label">Outstanding</div><div class="kpi-value text-danger">Rs.{{ outstanding|floatformat:2 }}</div></div></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between">
+        <span>My Bookings & Delivery Tracking</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+          <thead><tr><th>Booking ID</th><th>Date</th><th>Route</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {% for b in recent_bookings %}
+            <tr>
+              <td class="fw-semibold">{{ b.booking_id }}</td>
+              <td>{{ b.booking_date }}</td>
+              <td>{{ b.pickup_address|truncatechars:20 }} -> {{ b.delivery_address|truncatechars:20 }}</td>
+              <td><span class="badge bg-primary-subtle text-primary">{{ b.get_status_display }}</span></td>
+              <td class="text-end"><a href="{% url 'dashboard:customer_booking_detail' b.pk %}" class="btn btn-outline-primary btn-sm">Track</a></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center py-4 text-muted">No bookings yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between">
+        <span>Recent Invoices</span>
+        <a href="{% url 'dashboard:customer_invoices' %}" class="small text-decoration-none">All Invoices</a>
+      </div>
+      <ul class="list-group list-group-flush small">
+        {% for inv in recent_invoices %}
+        <li class="list-group-item d-flex justify-content-between align-items-center">
+          <div>
+            <a href="{% url 'dashboard:customer_invoice_detail' inv.pk %}" class="fw-semibold text-decoration-none">{{ inv.invoice_number }}</a>
+            <div class="text-muted">{{ inv.invoice_date }} - {{ inv.get_status_display }}</div>
+          </div>
+          <div class="text-end">
+            <div class="fw-bold">Rs.{{ inv.total_amount }}</div>
+            {% if inv.pending_amount > 0 %}<div class="text-danger">Due: Rs.{{ inv.pending_amount }}</div>{% endif %}
+          </div>
+        </li>
+        {% empty %}
+        <li class="list-group-item text-center text-muted py-4">No invoices yet.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

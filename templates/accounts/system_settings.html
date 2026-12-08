@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+{% block title %}System Settings & Backups{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-sliders me-2 text-primary"></i>System Settings & Database Backup</h4>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header">External Integration Configuration Status</div>
+      <div class="table-responsive">
+        <table class="table align-middle mb-0 small">
+          <thead>
+            <tr>
+              <th>Integration</th>
+              <th>Status</th>
+              <th>Required `.env` Keys</th>
+              <th>Local Fallback</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in integrations %}
+            <tr>
+              <td>
+                <div class="fw-semibold">{{ item.name }}</div>
+                <div class="text-muted">{{ item.purpose }}</div>
+              </td>
+              <td>
+                {% if item.configured %}
+                  <span class="badge bg-success-subtle text-success">Configured</span>
+                {% else %}
+                  <span class="badge bg-warning-subtle text-warning">Fallback Active</span>
+                {% endif %}
+              </td>
+              <td><code>{{ item.env_var }}</code></td>
+              <td>{{ item.fallback }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card mb-3">
+      <div class="card-header">Environment Info</div>
+      <div class="card-body small">
+        <div><strong>Database Engine:</strong> <code>{{ db_engine }}</code></div>
+        <div class="mt-2"><strong>Time Zone:</strong> <code>{{ time_zone }}</code></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">Database Backup</div>
+      <div class="card-body small">
+        <p class="text-muted">Download a full JSON data snapshot or schedule automated MySQL backups via <code>mysqldump</code>.</p>
+        <form method="post" action="{% url 'accounts:database_backup_export' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-primary btn-sm w-100 mb-3">
+            <i class="bi bi-download me-1"></i> Download JSON Backup
+          </button>
+        </form>
+        <div class="p-2 bg-light rounded border">
+          <div class="fw-semibold mb-1">Recommended MySQL CLI Backup:</div>
+          <code style="font-size: 0.78rem;">mysqldump -u &lt;user&gt; -p -P 3308 smart_tms_db &gt; backup.sql</code>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

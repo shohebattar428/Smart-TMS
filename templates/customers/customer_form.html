@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+{% block title %}{% if mode == 'create' %}Add Customer{% else %}Edit {{ customer.name }}{% endif %}{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-people me-2"></i>{% if mode == 'create' %}Add Customer{% else %}Edit Customer: {{ customer.name }}{% endif %}</span>
+    <a href="{% url 'customers:list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+  </div>
+  <div class="card-body">
+    <form method="post" data-loading="true">
+      {% csrf_token %}
+      <div class="row g-3">
+        {% if mode == 'create' and user.is_super_admin %}
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Organization *</label>
+          <select name="organization" class="form-select">{% for org in organizations %}<option value="{{ org.pk }}">{{ org.name }}</option>{% endfor %}</select>
+        </div>
+        {% endif %}
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Branch</label>
+          <select name="branch" class="form-select">
+            <option value="">-- Select Branch --</option>
+            {% for br in branches %}<option value="{{ br.pk }}" {% if customer and customer.branch_id == br.pk %}selected{% endif %}>{{ br.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Customer / Company Name *</label>
+          <input type="text" name="name" class="form-control" required value="{{ customer.name|default:'' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Contact Person</label>
+          <input type="text" name="contact_person" class="form-control" value="{{ customer.contact_person|default:'' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Mobile *</label>
+          <input type="text" name="mobile" class="form-control" required value="{{ customer.mobile|default:'' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Email</label>
+          <input type="email" name="email" class="form-control" value="{{ customer.email|default:'' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Customer Type</label>
+          <select name="customer_type" class="form-select">
+            {% for val, lbl in type_choices %}<option value="{{ val }}" {% if customer and customer.customer_type == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">GST Number</label>
+          <input type="text" name="gst_number" class="form-control" value="{{ customer.gst_number|default:'' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Credit Limit (Rs.)</label>
+          <input type="number" step="0.01" name="credit_limit" class="form-control" value="{{ customer.credit_limit|default:'0.00' }}">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Address *</label>
+          <textarea name="address" class="form-control" rows="2" required>{{ customer.address|default:'' }}</textarea>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Billing Address</label>
+          <textarea name="billing_address" class="form-control" rows="2">{{ customer.billing_address|default:'' }}</textarea>
+        </div>
+        {% if mode == 'create' %}
+        <div class="col-12"><hr>
+          <div class="form-check mb-2">
+            <input type="checkbox" name="create_login" id="createCustLogin" class="form-check-input">
+            <label class="form-check-label fw-semibold" for="createCustLogin">Create Customer Portal Login Account</label>
+          </div>
+          <div class="row g-2">
+            <div class="col-md-4"><input type="text" name="portal_username" class="form-control" placeholder="Portal Username"></div>
+            <div class="col-md-4"><input type="password" name="portal_password" class="form-control" placeholder="Portal Password"></div>
+          </div>
+        </div>
+        {% else %}
+        <div class="col-12">
+          <div class="form-check">
+            <input type="checkbox" name="is_active" id="custAct" class="form-check-input" {% if customer.is_active %}checked{% endif %}>
+            <label class="form-check-label fw-semibold" for="custAct">Customer Active</label>
+          </div>
+        </div>
+        {% endif %}
+        <div class="col-12"><label class="form-label small">Notes</label><textarea name="notes" class="form-control" rows="2">{{ customer.notes|default:'' }}</textarea></div>
+      </div>
+      <div class="mt-4 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Save Customer</button>
+        <a href="{% url 'customers:list' %}" class="btn btn-light">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

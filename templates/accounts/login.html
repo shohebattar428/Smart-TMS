@@ -1,0 +1,39 @@
+{% extends 'base_auth.html' %}
+{% block title %}Sign In | Smart-TMS{% endblock %}
+{% block content %}
+<div class="card shadow-lg border-0">
+  <div class="card-body p-4 p-md-5">
+    <div class="text-center mb-4">
+      <div class="d-inline-flex align-items-center justify-content-center bg-primary-subtle text-primary rounded-circle mb-2" style="width: 56px; height: 56px;">
+        <i class="bi bi-truck-front-fill fs-3"></i>
+      </div>
+      <h4 class="fw-bold mb-1">Smart-TMS</h4>
+      <p class="text-muted small mb-0">Transport Management System — Sign In</p>
+    </div>
+
+    <form method="post" data-loading="true">
+      {% csrf_token %}
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      <div class="mb-3">
+        <label class="form-label fw-semibold">Username</label>
+        <input type="text" name="username" class="form-control" required autofocus placeholder="Enter username">
+      </div>
+      <div class="mb-3">
+        <div class="d-flex justify-content-between">
+          <label class="form-label fw-semibold">Password</label>
+          <a href="{% url 'accounts:password_reset' %}" class="small text-decoration-none">Forgot password?</a>
+        </div>
+        <input type="password" name="password" class="form-control" required placeholder="Enter password">
+      </div>
+      <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
+        <i class="bi bi-box-arrow-in-right me-1"></i> Sign In
+      </button>
+    </form>
+
+    <hr class="my-4">
+    <div class="text-center small">
+      New customer? <a href="{% url 'accounts:register' %}" class="fw-semibold text-decoration-none">Create Customer Account</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
