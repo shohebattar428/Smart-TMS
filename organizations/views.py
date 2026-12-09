@@ -2,10 +2,11 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from accounts.models import ActivityLog, User
 from accounts.permissions import get_active_organization, role_required, scope_queryset_to_org
-from accounts.utils import ALLOWED_IMAGE_EXTENSIONS, log_activity, parse_decimal, validate_uploaded_file
+from accounts.utils import ALLOWED_IMAGE_EXTENSIONS, log_activity, parse_decimal, safe_get_by_pk, validate_uploaded_file
 from organizations.models import Branch, Organization
 
 
@@ -155,7 +156,11 @@ def switch_organization(request):
             request.session['active_org_id'] = org.pk
             messages.info(request, f'Active organization set to {org.name}.')
     next_url = request.POST.get('next') or request.META.get('HTTP_REFERER') or '/'
-    if not next_url.startswith('/'):
+    if not url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
         next_url = '/'
     return redirect(next_url)
 
@@ -175,7 +180,7 @@ def branch_create(request):
     if request.method == 'POST':
         org_id = request.POST.get('organization', '').strip()
         if request.user.is_super_admin:
-            org = Organization.objects.filter(pk=org_id, is_active=True).first() or get_active_organization(request)
+            org = safe_get_by_pk(Organization.objects.filter(is_active=True), org_id) or get_active_organization(request)
         else:
             org = request.user.organization
 

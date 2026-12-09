@@ -110,6 +110,10 @@ class Invoice(models.Model):
     class Meta:
         ordering = ['-invoice_date', '-created_at']
 
+    @property
+    def loading_unloading_total(self):
+        return ((self.loading_charges or Decimal('0.00')) + (self.unloading_charges or Decimal('0.00'))).quantize(Decimal('0.01'))
+
     def recalculate_amounts(self):
         gross = (
             (self.transport_charges or Decimal('0.00'))
@@ -379,3 +383,21 @@ def record_customer_payment_atomic(*, invoice=None, booking=None, customer, orga
             invoice.sync_payments()
             invoice.save()
         return payment
+
+
+class PaymentReminderConfig(models.Model):
+    """Configurable payment reminder frequency settings per organization."""
+
+    organization = models.OneToOneField(
+        'organizations.Organization',
+        on_delete=models.CASCADE,
+        related_name='payment_reminder_config',
+    )
+    upcoming_days_before = models.PositiveSmallIntegerField(default=3)
+    overdue_repeat_days = models.PositiveSmallIntegerField(default=7)
+    enable_in_app = models.BooleanField(default=True)
+    enable_email = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Reminder Config - {self.organization.code}"

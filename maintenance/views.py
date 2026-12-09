@@ -11,6 +11,7 @@ from accounts.models import ActivityLog, User
 from accounts.permissions import (
     OPERATIONS_ROLES,
     STAFF_ROLES,
+    get_active_organization,
     get_org_object_or_404,
     role_required,
     scope_queryset_to_org,
@@ -20,10 +21,17 @@ from accounts.utils import (
     log_activity,
     parse_decimal,
     parse_int,
+    safe_get_by_pk,
     validate_uploaded_file,
 )
 from expenses.models import sync_maintenance_expense
-from maintenance.models import MaintenanceRecord
+from maintenance.models import MaintenanceRecord, MaintenanceRuleConfig
+from maintenance.predictor import (
+    ensure_org_rules,
+    evaluate_vehicle_predictions,
+    get_repeated_issue_vehicles,
+    run_maintenance_prediction_alerts,
+)
 from trips.models import Trip
 from vehicles.models import Vehicle
 
@@ -98,7 +106,7 @@ def maintenance_create(request):
     vehicles = scope_queryset_to_org(Vehicle.objects.all(), request)
 
     if request.method == 'POST':
-        vehicle = vehicles.filter(pk=request.POST.get('vehicle')).first()
+        vehicle = safe_get_by_pk(vehicles, request.POST.get('vehicle'))
         maintenance_type = request.POST.get('maintenance_type', MaintenanceRecord.MaintenanceType.SERVICING)
         service_date = request.POST.get('service_date', '').strip() or timezone.localdate().isoformat()
         odo_str = request.POST.get('odometer_reading', '').strip()
@@ -146,6 +154,9 @@ def maintenance_create(request):
                     created_by=request.user,
                 )
                 sync_maintenance_expense(rec, user=request.user)
+                if odometer and odometer > vehicle.current_odometer:
+                    vehicle.current_odometer = odometer
+                    vehicle.save(update_fields=['current_odometer', 'updated_at'])
                 _sync_vehicle_maintenance_status(vehicle)
                 log_activity(request, ActivityLog.Action.CREATE, 'maintenance', f'Recorded maintenance for {vehicle.registration_number}', obj=rec)
             messages.success(request, f'Maintenance record saved for {vehicle.registration_number}.')
@@ -166,7 +177,7 @@ def maintenance_edit(request, pk):
     vehicles = scope_queryset_to_org(Vehicle.objects.filter(organization=rec.organization), request)
 
     if request.method == 'POST':
-        vehicle = vehicles.filter(pk=request.POST.get('vehicle')).first()
+        vehicle = safe_get_by_pk(vehicles, request.POST.get('vehicle'))
         garage_name = request.POST.get('garage_name', '').strip()
         service_cost = parse_decimal(request.POST.get('service_cost'), '0.00')
         receipt = request.FILES.get('receipt')
@@ -211,6 +222,7 @@ def maintenance_edit(request, pk):
         'vehicles': vehicles,
         'type_choices': MaintenanceRecord.MaintenanceType.choices,
         'status_choices': MaintenanceRecord.Status.choices,
+        'today': timezone.localdate().isoformat(),
     })
 
 
@@ -228,3 +240,113 @@ def maintenance_delete(request, pk):
         log_activity(request, ActivityLog.Action.DELETE, 'maintenance', f'Deleted maintenance: {desc}', organization=org)
     messages.success(request, 'Maintenance record removed.')
     return redirect('maintenance:list')
+
+
+@role_required(*OPERATIONS_ROLES, User.Role.ACCOUNTANT)
+def maintenance_predictions_dashboard(request):
+    """Rule-based Vehicle Maintenance Prediction Dashboard with configurable thresholds."""
+    vehicles_qs = scope_queryset_to_org(
+        Vehicle.objects.exclude(status=Vehicle.Status.INACTIVE).select_related('organization'),
+        request,
+    )
+    level_filter = request.GET.get('level', '').strip()
+    vehicle_filter = request.GET.get('vehicle', '').strip()
+
+    if vehicle_filter:
+        eval_vehicles = vehicles_qs.filter(pk=parse_int(vehicle_filter) or 0)
+    else:
+        eval_vehicles = vehicles_qs
+
+    all_alerts = []
+    rules_cache = {}
+    for v in eval_vehicles:
+        if v.organization_id not in rules_cache:
+            rules_cache[v.organization_id] = ensure_org_rules(v.organization)
+        all_alerts.extend(evaluate_vehicle_predictions(v, rules=rules_cache[v.organization_id]))
+
+    overdue_alerts = [a for a in all_alerts if a['level'] == 'overdue']
+    due_today_alerts = [a for a in all_alerts if a['level'] == 'due_today']
+    due_soon_alerts = [a for a in all_alerts if a['level'] == 'due_soon']
+    upcoming_alerts = [a for a in all_alerts if a['level'] == 'upcoming']
+
+    if level_filter:
+        display_alerts = [a for a in all_alerts if a['level'] == level_filter]
+    else:
+        display_alerts = all_alerts
+
+    repeated_issues = get_repeated_issue_vehicles(vehicles_qs, days=90, min_count=3)
+    cost_by_vehicle = (
+        vehicles_qs
+        .annotate(total_maint_cost=Sum('maintenance_records__service_cost'))
+        .filter(total_maint_cost__gt=0)
+        .order_by('-total_maint_cost')[:10]
+    )
+    recent_history = scope_queryset_to_org(
+        MaintenanceRecord.objects.select_related('vehicle').order_by('-service_date', '-created_at'),
+        request,
+    )[:12]
+
+    active_org = get_active_organization(request)
+    if not active_org and vehicles_qs.exists():
+        active_org = vehicles_qs.first().organization
+    org_rules = ensure_org_rules(active_org) if active_org else []
+
+    return render(request, 'maintenance/predictions_dashboard.html', {
+        'display_alerts': display_alerts,
+        'overdue_count': len(overdue_alerts),
+        'due_today_count': len(due_today_alerts),
+        'due_soon_count': len(due_soon_alerts),
+        'upcoming_count': len(upcoming_alerts),
+        'immediate_alerts': overdue_alerts + due_today_alerts,
+        'repeated_issues': repeated_issues,
+        'cost_by_vehicle': cost_by_vehicle,
+        'recent_history': recent_history,
+        'vehicles': vehicles_qs,
+        'org_rules': org_rules,
+        'active_org': active_org,
+        'level_filter': level_filter,
+        'vehicle_filter': vehicle_filter,
+    })
+
+
+@role_required(*OPERATIONS_ROLES)
+def run_prediction_check_view(request):
+    if request.method != 'POST':
+        return redirect('maintenance:predictions')
+    org = get_active_organization(request)
+    created = run_maintenance_prediction_alerts(organization=org)
+    log_activity(request, ActivityLog.Action.CREATE, 'maintenance', f'Ran maintenance prediction check ({created} alert(s))')
+    messages.success(request, f'Maintenance prediction check completed. {created} new notification(s) generated.')
+    return redirect('maintenance:predictions')
+
+
+@role_required(*OPERATIONS_ROLES)
+def save_maintenance_rules(request):
+    if request.method != 'POST':
+        return redirect('maintenance:predictions')
+    org = get_active_organization(request)
+    if not org:
+        from organizations.models import Organization
+        org = Organization.objects.filter(pk=request.POST.get('organization_id')).first()
+    if not org:
+        messages.error(request, 'Select an organization to configure maintenance thresholds.')
+        return redirect('maintenance:predictions')
+
+    rules = ensure_org_rules(org)
+    for rule in rules:
+        ikm = parse_int(request.POST.get(f'interval_km_{rule.pk}'), rule.interval_km)
+        idays = parse_int(request.POST.get(f'interval_days_{rule.pk}'), rule.interval_days)
+        dskm = parse_int(request.POST.get(f'due_soon_km_{rule.pk}'), rule.due_soon_km)
+        dsdays = parse_int(request.POST.get(f'due_soon_days_{rule.pk}'), rule.due_soon_days)
+        updays = parse_int(request.POST.get(f'upcoming_days_{rule.pk}'), rule.upcoming_days)
+        rule.interval_km = max(ikm or 0, 0)
+        rule.interval_days = max(idays or 0, 0)
+        rule.due_soon_km = max(dskm or 0, 0)
+        rule.due_soon_days = max(dsdays or 0, 0)
+        rule.upcoming_days = max(updays or 0, 0)
+        rule.is_active = request.POST.get(f'active_{rule.pk}') == 'on'
+        rule.save()
+
+    log_activity(request, ActivityLog.Action.UPDATE, 'maintenance', f'Updated maintenance rule thresholds for {org.code}', organization=org)
+    messages.success(request, f'Maintenance prediction thresholds updated for {org.name}.')
+    return redirect('maintenance:predictions')

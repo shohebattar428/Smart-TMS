@@ -1,0 +1,160 @@
+{% extends 'base.html' %}
+{% block title %}Live Vehicle Tracking{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-geo-alt-fill me-2 text-primary"></i>Live Vehicle Tracking</h4>
+    <p class="text-muted small mb-0">Interactive OpenStreetMap view of recorded vehicle GPS telemetry (stale > 30m marked Outdated; never fabricated).</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'trips:tracking_history' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-map"></i> Movement History</a>
+    <a href="{% url 'trips:list' %}" class="btn btn-outline-secondary btn-sm">All Trips</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-4"><div class="kpi-card kpi-success"><div class="kpi-label">Live GPS (&le; 30m)</div><div class="kpi-value text-success">{{ live_count }}</div></div></div>
+  <div class="col-4"><div class="kpi-card kpi-warning"><div class="kpi-label">Outdated GPS</div><div class="kpi-value text-warning-emphasis">{{ outdated_count }}</div></div></div>
+  <div class="col-4"><div class="kpi-card"><div class="kpi-label">No GPS Signal</div><div class="kpi-value text-muted">{{ no_signal_count }}</div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-globe-asia-australia me-1 text-primary"></i>Fleet Map (Leaflet + OpenStreetMap)</span>
+        <form method="get" class="d-flex gap-2">
+          <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">All Active Vehicles</option>
+            {% for val, lbl in status_choices %}
+              {% if val != 'inactive' %}
+                <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ lbl }}</option>
+              {% endif %}
+            {% endfor %}
+          </select>
+        </form>
+      </div>
+      <div class="card-body p-0">
+        <div class="tms-map-wrap">
+          <div id="liveFleetMap" class="tms-map-container tms-map-container--lg" style="border-radius: 0 0 0.75rem 0.75rem;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-pin-map me-1 text-primary"></i>Manual GPS Update (Demo / Testing)</div>
+      <div class="card-body">
+        <form method="post" action="{% url 'trips:manual_gps_update' %}" class="row g-2" data-loading="true">
+          {% csrf_token %}
+          <div class="col-12">
+            <label class="form-label small fw-semibold">Vehicle *</label>
+            <select name="vehicle" class="form-select form-select-sm" required>
+              {% for v in vehicles %}<option value="{{ v.pk }}">{{ v.registration_number }} — {{ v.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-semibold">Active Trip (Optional)</label>
+            <select name="trip" class="form-select form-select-sm">
+              <option value="">Auto-detect active trip</option>
+              {% for t in active_trips %}<option value="{{ t.pk }}">{{ t.trip_id }} ({{ t.vehicle.registration_number }})</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-6"><input type="number" step="0.000001" name="latitude" class="form-control form-control-sm" placeholder="Lat (e.g. 18.5204)" required></div>
+          <div class="col-6"><input type="number" step="0.000001" name="longitude" class="form-control form-control-sm" placeholder="Lng (e.g. 73.8567)" required></div>
+          <div class="col-6"><input type="number" step="0.1" min="0" name="speed_kmh" class="form-control form-control-sm" placeholder="Speed (km/h)"></div>
+          <div class="col-6"><input type="number" min="0" name="odometer_km" class="form-control form-control-sm" placeholder="Odometer KM"></div>
+          <div class="col-12"><input type="text" name="location_note" class="form-control form-control-sm" placeholder="Checkpoint note"></div>
+          <div class="col-12"><button type="submit" class="btn btn-primary btn-sm w-100">Submit GPS Coordinate</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><i class="bi bi-cpu me-1 text-primary"></i>Register GPS Hardware Device</div>
+      <div class="card-body">
+        <form method="post" action="{% url 'trips:register_tracker' %}" class="row g-2">
+          {% csrf_token %}
+          <div class="col-12">
+            <select name="vehicle" class="form-select form-select-sm" required>
+              {% for v in vehicles %}<option value="{{ v.pk }}">{{ v.registration_number }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-6"><input type="text" name="device_id" class="form-control form-control-sm" placeholder="Device ID / IMEI *" required></div>
+          <div class="col-6"><input type="text" name="device_name" class="form-control form-control-sm" placeholder="Model / Label"></div>
+          <div class="col-12"><button type="submit" class="btn btn-outline-primary btn-sm w-100">Generate Device API Key</button></div>
+        </form>
+        <div class="small text-muted mt-2">
+          Endpoint: <code>POST /trips/api/gps-ingest/</code> with headers <code>X-GPS-Device-ID</code> &amp; <code>X-GPS-Device-Key</code>.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">Fleet Location & Trip Status</div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead>
+        <tr>
+          <th>Vehicle</th>
+          <th>Current Trip & Driver</th>
+          <th>Route</th>
+          <th>Last Known Coordinates</th>
+          <th>Last Update</th>
+          <th>Signal Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in fleet_rows %}
+        <tr>
+          <td>
+            <a href="{% url 'vehicles:detail' row.vehicle.pk %}" class="fw-bold text-decoration-none">{{ row.vehicle.registration_number }}</a>
+            <div class="text-muted">{{ row.vehicle.get_status_display }}</div>
+          </td>
+          <td>
+            {% if row.active_trip %}
+              <a href="{% url 'trips:detail' row.active_trip.pk %}" class="fw-semibold">{{ row.active_trip.trip_id }}</a>
+              <span class="badge bg-info-subtle text-info-emphasis">{{ row.active_trip.get_status_display }}</span>
+              <div class="text-muted">Driver: {{ row.active_trip.driver.full_name }}</div>
+            {% else %}
+              <span class="text-muted">No active trip</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if row.active_trip %}
+              {{ row.active_trip.starting_location|truncatechars:20 }} &rarr; {{ row.active_trip.destination|truncatechars:20 }}
+            {% else %}-{% endif %}
+          </td>
+          <td>
+            {% if row.latest_log %}
+              <code>{{ row.latest_log.latitude }}, {{ row.latest_log.longitude }}</code>
+              {% if row.latest_log.location_note %}<div class="text-muted">{{ row.latest_log.location_note }}</div>{% endif %}
+            {% else %}
+              <span class="text-muted">Not recorded</span>
+            {% endif %}
+          </td>
+          <td>{% if row.latest_log %}{{ row.latest_log.recorded_at|date:"Y-m-d H:i" }}{% else %}-{% endif %}</td>
+          <td><span class="badge {{ row.freshness.badge_class }}">{{ row.freshness.label }}</span></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6">{% include 'partials/empty_state.html' with title="No fleet vehicles available" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const markersData = {{ map_markers_json|safe }};
+  if (window.SmartTMSMaps) {
+    window.SmartTMSMaps.initFleetMap('liveFleetMap', markersData);
+  }
+});
+</script>
+{% endblock %}

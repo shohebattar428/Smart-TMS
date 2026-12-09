@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}My Booking History{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-journal-text me-2 text-primary"></i>My Booking History</h4>
+  <a href="{% url 'dashboard:customer_booking_create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> New Booking</a>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-5"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Booking ID, pickup, delivery, material..."></div>
+      <div class="col-md-4">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All Status</option>
+          {% for val, lbl in status_choices %}<option value="{{ val }}" {% if status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'dashboard:customer_bookings_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead><tr><th>Booking ID</th><th>Date</th><th>Route</th><th>Material</th><th>Vehicle</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+      <tbody>
+        {% for b in page_obj %}
+        <tr>
+          <td class="fw-semibold">{{ b.booking_id }}</td>
+          <td>{{ b.booking_date }}</td>
+          <td>{{ b.pickup_address|truncatechars:22 }} &rarr; {{ b.delivery_address|truncatechars:22 }}</td>
+          <td>{{ b.material_description }}</td>
+          <td>{{ b.assigned_vehicle.registration_number|default:"Pending" }}</td>
+          <td><span class="badge bg-primary-subtle text-primary">{{ b.get_status_display }}</span></td>
+          <td class="text-end text-nowrap">
+            <a href="{% url 'dashboard:customer_booking_detail' b.pk %}" class="btn btn-outline-primary btn-sm">Track</a>
+            <a href="{% url 'dashboard:customer_booking_document' b.pk %}" target="_blank" class="btn btn-outline-secondary btn-sm">Document</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7">{% include 'partials/empty_state.html' with title="No bookings found" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}

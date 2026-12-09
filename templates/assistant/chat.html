@@ -1,0 +1,107 @@
+{% extends 'base.html' %}
+{% block title %}AI Business Assistant{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-robot me-2 text-primary"></i>Smart-TMS Business Assistant</h4>
+    <p class="text-muted small mb-0">
+      Ask natural-language questions about your authorized Smart-TMS records.
+      {% if gemini_configured %}
+        <span class="badge bg-success-subtle text-success ms-1">Gemini AI Enabled</span>
+      {% else %}
+        <span class="badge bg-info-subtle text-info-emphasis ms-1">Rule-Based Engine Active (No API Key Required)</span>
+      {% endif %}
+    </p>
+  </div>
+  <form method="post" action="{% url 'assistant:clear' %}">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-outline-secondary btn-sm"><i class="bi bi-trash"></i> Clear History</button>
+  </form>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header">Quick Questions</div>
+      <div class="card-body d-flex flex-wrap gap-2">
+        {% for q_text in suggestions %}
+        <button type="button" class="btn btn-outline-primary btn-sm text-start js-ask-suggestion" data-q="{{ q_text }}">{{ q_text }}</button>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header">Conversation</div>
+      <div id="assistantChatBody" class="card-body" style="max-height: 480px; overflow-y: auto;">
+        {% for msg in chat_history %}
+          {% if msg.sender == 'user' %}
+            <div class="d-flex justify-content-end mb-3">
+              <div class="bg-primary text-white rounded-3 px-3 py-2 small" style="max-width: 80%;">
+                <div>{{ msg.message }}</div>
+                <div class="opacity-75 mt-1" style="font-size: 0.7rem;">{{ msg.created_at|date:"H:i" }}</div>
+              </div>
+            </div>
+          {% else %}
+            <div class="d-flex justify-content-start mb-3">
+              <div class="bg-light border rounded-3 p-3 small" style="max-width: 92%;">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <strong class="text-primary">Assistant</strong>
+                  <span class="badge bg-secondary-subtle text-dark ms-2">{{ msg.get_provider_display }}</span>
+                </div>
+                <div style="white-space: pre-line;">{{ msg.message }}</div>
+                {% if msg.structured_data.rows %}
+                <div class="table-responsive mt-2">
+                  <table class="table table-sm table-bordered bg-white mb-1">
+                    <thead><tr>{% for h in msg.structured_data.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+                    <tbody>
+                      {% for row in msg.structured_data.rows %}
+                        <tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+                {% endif %}
+                {% if msg.structured_data.links %}
+                <div class="mt-2 d-flex flex-wrap gap-1">
+                  {% for lk in msg.structured_data.links %}
+                    <a href="{{ lk.url }}" class="btn btn-outline-primary btn-sm py-0">{{ lk.label }}</a>
+                  {% endfor %}
+                </div>
+                {% endif %}
+              </div>
+            </div>
+          {% endif %}
+        {% empty %}
+          <div class="text-center text-muted py-5 small">
+            <i class="bi bi-chat-dots fs-1 d-block mb-2"></i>
+            Click a quick question on the left or ask your own question below.
+          </div>
+        {% endfor %}
+      </div>
+      <div class="card-footer bg-white">
+        <form id="assistantForm" method="post" class="d-flex gap-2">
+          {% csrf_token %}
+          <input type="text" name="question" id="assistantInput" class="form-control" placeholder="Ask about revenue, net profit, vehicles, drivers, pending payments, maintenance..." required>
+          <button type="submit" class="btn btn-primary text-nowrap"><i class="bi bi-send"></i> Ask</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const chatBox = document.getElementById('assistantChatBody');
+if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+document.querySelectorAll('.js-ask-suggestion').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const inp = document.getElementById('assistantInput');
+    inp.value = btn.dataset.q;
+    document.getElementById('assistantForm').submit();
+  });
+});
+</script>
+{% endblock %}

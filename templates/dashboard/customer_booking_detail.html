@@ -1,9 +1,12 @@
 {% extends 'base.html' %}
 {% block title %}Booking {{ booking.booking_id }}{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
   <h4 class="fw-bold mb-0">Booking {{ booking.booking_id }} <span class="badge bg-primary">{{ booking.get_status_display }}</span></h4>
-  <a href="{% url 'dashboard:customer_portal' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+  <div class="d-flex gap-2">
+    <a href="{% url 'dashboard:customer_booking_document' booking.pk %}" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-earmark-text"></i> Booking / LR Document</a>
+    <a href="{% url 'dashboard:customer_bookings_list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+  </div>
 </div>
 
 <div class="row g-3">
@@ -17,7 +20,7 @@
           <div class="col-md-6"><strong>Material:</strong> {{ booking.material_description }} ({{ booking.weight }} {{ booking.weight_unit }}, Qty: {{ booking.quantity }})</div>
           <div class="col-md-6"><strong>Expected Delivery:</strong> {{ booking.expected_delivery_date|default:"-" }}</div>
           <div class="col-md-6"><strong>Vehicle:</strong> {{ booking.assigned_vehicle.registration_number|default:"Pending assignment" }}</div>
-          <div class="col-md-6"><strong>Driver:</strong> {{ booking.assigned_driver.full_name|default:"Pending assignment" }}</div>
+          <div class="col-md-6"><strong>Driver:</strong> {% if booking.assigned_driver %}{{ booking.assigned_driver.full_name }} ({{ booking.assigned_driver.phone }}){% else %}Pending assignment{% endif %}</div>
           <div class="col-md-4"><strong>Total Charges:</strong> Rs.{{ booking.total_charges }}</div>
           <div class="col-md-4"><strong>Advance:</strong> Rs.{{ booking.advance_amount }}</div>
           <div class="col-md-4"><strong>Balance:</strong> Rs.{{ booking.remaining_balance }}</div>
@@ -25,8 +28,20 @@
       </div>
     </div>
 
+    <div class="card mb-3">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-map me-1 text-primary"></i>Live Shipment Map</span>
+        <span class="badge {{ freshness.badge_class }}">{{ freshness.label }}</span>
+      </div>
+      <div class="card-body p-0">
+        <div class="tms-map-wrap">
+          <div id="customerTrackMap" class="tms-map-container tms-map-container--sm" style="border-radius: 0 0 0.75rem 0.75rem;"></div>
+        </div>
+      </div>
+    </div>
+
     <div class="card">
-      <div class="card-header">Trip & Delivery Updates</div>
+      <div class="card-header">Trip Updates & Delivery Confirmation</div>
       <div class="card-body">
         {% for t in trips %}
           <div class="border rounded p-3 mb-2">
@@ -34,13 +49,18 @@
               <strong>{{ t.trip_id }} ({{ t.vehicle.registration_number }})</strong>
               <span class="badge bg-info-subtle text-info-emphasis">{{ t.get_status_display }}</span>
             </div>
-            <div class="small text-muted mt-1">{{ t.starting_location }} -> {{ t.destination }} | Distance: {{ t.total_distance }} KM</div>
-            {% if t.location_logs.all %}
-              <div class="mt-2 small">
-                <strong>Latest GPS Checkpoints:</strong>
-                {% for log in t.location_logs.all|slice:":3" %}
-                  <div>{{ log.recorded_at|date:"Y-m-d H:i" }} — ({{ log.latitude }}, {{ log.longitude }}) {{ log.location_note }}</div>
-                {% endfor %}
+            <div class="small text-muted mt-1">{{ t.starting_location }} &rarr; {{ t.destination }} | Distance: {{ t.total_distance }} KM</div>
+            {% if t.customer_confirmed %}
+              <div class="small text-success fw-semibold mt-1"><i class="bi bi-check-circle"></i> Confirmed by {{ t.confirmed_by_name }} at {{ t.confirmed_at|date:"Y-m-d H:i" }}</div>
+            {% endif %}
+            {% if t.delivery_proof or t.customer_signature %}
+              <div class="row g-2 mt-2">
+                {% if t.delivery_proof %}
+                  <div class="col-6"><div class="small fw-semibold">Delivery Proof</div><img src="{{ t.delivery_proof.url }}" class="img-fluid rounded border" style="max-height: 150px;"></div>
+                {% endif %}
+                {% if t.customer_signature %}
+                  <div class="col-6"><div class="small fw-semibold">Signature</div><img src="{{ t.customer_signature.url }}" class="img-fluid rounded border bg-white" style="max-height: 150px;"></div>
+                {% endif %}
               </div>
             {% endif %}
           </div>
@@ -52,7 +72,7 @@
   </div>
 
   <div class="col-lg-4">
-    <div class="card text-center">
+    <div class="card text-center mb-3">
       <div class="card-header">QR Tracking Code</div>
       <div class="card-body">
         <img src="{% url 'bookings:qr_code' booking.pk %}" alt="QR Code" class="img-fluid mb-2" style="max-width: 170px;">
@@ -60,6 +80,38 @@
         <a href="{% url 'bookings:track' booking.tracking_token %}" class="btn btn-outline-primary btn-sm mt-2">Open Public Tracker</a>
       </div>
     </div>
+
+    {% if invoices %}
+    <div class="card">
+      <div class="card-header">Booking Invoices</div>
+      <ul class="list-group list-group-flush small">
+        {% for inv in invoices %}
+        <li class="list-group-item d-flex justify-content-between align-items-center">
+          <a href="{% url 'dashboard:customer_invoice_detail' inv.pk %}" class="fw-semibold">{{ inv.invoice_number }}</a>
+          <a href="{% url 'dashboard:customer_invoice_detail' inv.pk %}?format=pdf" class="btn btn-outline-danger btn-sm py-0">PDF</a>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const pts = {{ gps_points_json|safe }};
+  if (window.SmartTMSMaps) {
+    window.SmartTMSMaps.initRouteMap('customerTrackMap', pts, {
+      pickupLat: '{{ booking.pickup_lat|default:"" }}',
+      pickupLng: '{{ booking.pickup_lng|default:"" }}',
+      pickupLabel: '{{ booking.pickup_address|escapejs }}',
+      deliveryLat: '{{ booking.delivery_lat|default:"" }}',
+      deliveryLng: '{{ booking.delivery_lng|default:"" }}',
+      deliveryLabel: '{{ booking.delivery_address|escapejs }}',
+    });
+  }
+});
+</script>
 {% endblock %}

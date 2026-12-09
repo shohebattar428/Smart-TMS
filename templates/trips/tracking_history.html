@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+{% block title %}Vehicle Tracking History{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h4 class="fw-bold mb-0"><i class="bi bi-map me-2 text-primary"></i>Vehicle Tracking History</h4>
+  <a href="{% url 'trips:live_tracking' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-geo-alt-fill"></i> Live Vehicle Map</a>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-3">
+        <select name="vehicle" class="form-select form-select-sm">
+          <option value="">All Vehicles</option>
+          {% for v in vehicles %}<option value="{{ v.pk }}" {% if vehicle_id == v.pk|stringformat:"s" %}selected{% endif %}>{{ v.registration_number }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <select name="trip" class="form-select form-select-sm">
+          <option value="">All Trips</option>
+          {% for t in trips %}<option value="{{ t.pk }}" {% if trip_id == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.trip_id }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2"><input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm"></div>
+      <div class="col-md-2"><input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm"></div>
+      <div class="col-md-2 d-flex gap-1">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'trips:tracking_history' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header">Route Movement Visualization</div>
+  <div class="card-body p-0">
+    <div class="tms-map-wrap">
+      <div id="historyMap" class="tms-map-container tms-map-container--md" style="border-radius: 0 0 0.75rem 0.75rem;"></div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead><tr><th>Timestamp</th><th>Vehicle</th><th>Trip</th><th>Coordinates</th><th>Speed</th><th>Source</th><th>Location Note</th></tr></thead>
+      <tbody>
+        {% for log in page_obj %}
+        <tr>
+          <td class="text-nowrap">{{ log.recorded_at|date:"Y-m-d H:i:s" }}</td>
+          <td class="fw-semibold">{{ log.vehicle.registration_number|default:"-" }}</td>
+          <td>{% if log.trip %}<a href="{% url 'trips:detail' log.trip.pk %}">{{ log.trip.trip_id }}</a>{% else %}-{% endif %}</td>
+          <td><code>{{ log.latitude }}, {{ log.longitude }}</code></td>
+          <td>{% if log.speed_kmh is not None %}{{ log.speed_kmh }} km/h{% else %}-{% endif %}</td>
+          <td><span class="badge bg-light text-dark border">{{ log.get_source_display }}</span></td>
+          <td>{{ log.location_note|default:"-" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7">{% include 'partials/empty_state.html' with title="No GPS movement logs recorded" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const pts = {{ map_points_json|safe }};
+  if (window.SmartTMSMaps) {
+    window.SmartTMSMaps.initRouteMap('historyMap', pts, { circleMarkersOnly: true });
+  }
+});
+</script>
+{% endblock %}

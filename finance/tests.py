@@ -238,3 +238,122 @@ class FinanceBillingAndProfitLossTests(TestCase):
         self.assertEqual(inv.paid_amount, Decimal('4000.00'))
         self.assertEqual(inv.pending_amount, Decimal('6000.00'))
         self.assertEqual(inv.status, Invoice.Status.PARTIALLY_PAID)
+
+        # Customer portal booking history, booking document, and receipt PDF work & isolate other customers
+        self.client.force_login(cust_user)
+        self.assertEqual(self.client.get(reverse('dashboard:customer_bookings_list')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('dashboard:customer_booking_document', args=[booking.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse('dashboard:customer_payment_receipt', args=[pending_pay.pk])).status_code, 200)
+        pdf_rcp = self.client.get(f"{reverse('dashboard:customer_payment_receipt', args=[pending_pay.pk])}?format=pdf")
+        self.assertTrue(pdf_rcp.content.startswith(b'%PDF'))
+
+        other_cust_user = User.objects.create_user(
+            username='cp_other', password='Password@123', role=User.Role.CUSTOMER, organization=self.org
+        )
+        Customer.objects.create(organization=self.org, user=other_cust_user, name='Other Co', mobile='9000012345', address='Surat')
+        self.client.force_login(other_cust_user)
+        self.assertEqual(self.client.get(reverse('dashboard:customer_payment_receipt', args=[pending_pay.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('dashboard:customer_booking_document', args=[booking.pk])).status_code, 404)
+
+    def test_finance_dashboard_cash_flow_and_payment_reminders(self):
+        from datetime import timedelta
+        from django.core.management import call_command
+        from notifications.models import Notification
+
+        # Create overdue invoice + completed payment + fuel expense
+        overdue_inv = Invoice.objects.create(
+            organization=self.org,
+            customer=self.customer,
+            invoice_date=date.today() - timedelta(days=20),
+            due_date=date.today() - timedelta(days=5),
+            transport_charges=Decimal('10000.00'),
+            is_gst=False,
+        )
+        Payment.objects.create(
+            organization=self.org,
+            party_type=Payment.PartyType.CUSTOMER,
+            payment_category=Payment.Category.PARTIAL,
+            customer=self.customer,
+            invoice=overdue_inv,
+            amount=Decimal('3000.00'),
+            payment_date=date.today(),
+            payment_method=Payment.PaymentMethod.UPI,
+            reference_number='CF-IN-01',
+        )
+        overdue_inv.sync_payments()
+        overdue_inv.save()
+
+        Expense.objects.create(
+            organization=self.org,
+            category=Expense.Category.TOLL,
+            vehicle=self.vehicle,
+            amount=Decimal('500.00'),
+            expense_date=date.today(),
+        )
+
+        self.client.force_login(self.accountant)
+        dash_resp = self.client.get(reverse('finance:dashboard'))
+        self.assertEqual(dash_resp.status_code, 200)
+        cf_resp = self.client.get(reverse('finance:cash_flow'))
+        self.assertEqual(cf_resp.status_code, 200)
+        self.assertEqual(cf_resp.context['total_received'], Decimal('3000.00'))
+        self.assertEqual(cf_resp.context['total_paid'], Decimal('500.00'))
+        self.assertEqual(cf_resp.context['net_cash_flow'], Decimal('2500.00'))
+        self.assertEqual(self.client.get(f"{reverse('finance:cash_flow')}?export=xlsx").status_code, 200)
+        self.assertTrue(self.client.get(f"{reverse('finance:cash_flow')}?export=pdf").content.startswith(b'%PDF'))
+
+        # Payment reminders dashboard + scheduled command deduplication
+        self.assertEqual(self.client.get(reverse('finance:payment_reminders')).status_code, 200)
+        call_command('send_payment_reminders')
+        cnt = Notification.objects.filter(category=Notification.Category.PAYMENT).count()
+        self.assertGreater(cnt, 0)
+        call_command('send_payment_reminders')
+        self.assertEqual(Notification.objects.filter(category=Notification.Category.PAYMENT).count(), cnt)
+        call_command('generate_scheduled_summaries')
+
+    def test_invoice_forms_xml_pdf_and_cross_org_payment_isolation(self):
+        other_org = Organization.objects.create(name='Other Org & Co', code='OTHERCO', phone='9999888877', address='Surat')
+        other_cust = Customer.objects.create(organization=other_org, name='Rao & Sons <Exports>', mobile='9123456789', address='A & B Rd')
+        other_inv = Invoice.objects.create(
+            organization=other_org,
+            customer=other_cust,
+            transport_charges=Decimal('15000.00'),
+        )
+
+        self.client.force_login(self.accountant)
+        # Create (without ?booking) & Edit invoice forms render without VariableDoesNotExist
+        self.assertEqual(self.client.get(reverse('finance:invoice_create')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('finance:invoice_edit', args=[other_inv.pk])).status_code, 404)
+
+        inv_a = Invoice.objects.create(
+            organization=self.org,
+            customer=self.customer,
+            transport_charges=Decimal('10000.00'),
+            loading_charges=Decimal('250.50'),
+            unloading_charges=Decimal('100.25'),
+        )
+        self.assertEqual(self.client.get(reverse('finance:invoice_edit', args=[inv_a.pk])).status_code, 200)
+
+        # Cross-org invoice IDOR & blank customer POST do not mutate other_inv or raise 500
+        idor_resp = self.client.post(reverse('finance:payment_create'), {
+            'party_type': Payment.PartyType.CUSTOMER,
+            'payment_category': Payment.Category.INVOICE_PAYMENT,
+            'invoice': other_inv.pk,
+            'customer': '',
+            'amount': '500.00',
+            'payment_date': date.today().isoformat(),
+            'payment_method': Payment.PaymentMethod.CASH,
+        })
+        self.assertEqual(idor_resp.status_code, 200)
+        other_inv.refresh_from_db()
+        self.assertEqual(other_inv.paid_amount, Decimal('0.00'))
+
+        # XML special chars (&, <, >) in customer/org names render PDF cleanly
+        from finance.pdf_utils import build_invoice_pdf
+        pdf_bytes = build_invoice_pdf(other_inv)
+        self.assertTrue(pdf_bytes.startswith(b'%PDF'))
+
+        # Malformed query parameters across finance/drivers/analytics/reports return 200 safely
+        self.assertEqual(self.client.get(f"{reverse('finance:payment_list')}?date_from=invalid").status_code, 200)
+        self.assertEqual(self.client.get(f"{reverse('drivers:salaries')}?month=bad&year=bad").status_code, 200)
+        self.assertEqual(self.client.get(f"{reverse('reports:analytics')}?preset=custom&date_from=bad").status_code, 200)

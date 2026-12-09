@@ -13,9 +13,12 @@ urlpatterns = [
 
     # Customer Portal
     path('customer-portal/', views.customer_portal, name='customer_portal'),
+    path('customer-portal/bookings/', views.customer_bookings_list, name='customer_bookings_list'),
     path('customer-portal/bookings/new/', views.customer_booking_create, name='customer_booking_create'),
     path('customer-portal/bookings/<int:pk>/', views.customer_booking_detail, name='customer_booking_detail'),
+    path('customer-portal/bookings/<int:pk>/document/', views.customer_booking_document, name='customer_booking_document'),
     path('customer-portal/invoices/', views.customer_invoices, name='customer_invoices'),
     path('customer-portal/invoices/<int:pk>/', views.customer_invoice_detail, name='customer_invoice_detail'),
+    path('customer-portal/payments/<int:pk>/receipt/', views.customer_payment_receipt, name='customer_payment_receipt'),
     path('customer-portal/feedbacks/', views.customer_feedbacks, name='customer_feedbacks'),
 ]

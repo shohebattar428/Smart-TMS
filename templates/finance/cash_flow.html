@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% block title %}Cash Flow Report{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-cash-coin me-2 text-primary"></i>Cash Flow Management &amp; Ledger</h4>
+    <p class="text-muted small mb-0">Actual recorded inflows and outflows (never invents opening balances or fake transactions).</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="?date_from={{ date_from }}&date_to={{ date_to }}&opening_balance={{ opening_str }}&export=xlsx" class="btn btn-success btn-sm"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+    <a href="?date_from={{ date_from }}&date_to={{ date_to }}&opening_balance={{ opening_str }}&export=pdf" class="btn btn-danger btn-sm"><i class="bi bi-file-earmark-pdf"></i> PDF</a>
+    <a href="{% url 'finance:dashboard' %}" class="btn btn-outline-secondary btn-sm">Finance Dashboard</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Opening Balance</div><div class="kpi-value fs-5">Rs.{{ opening_balance|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-success"><div class="kpi-label">Money Received</div><div class="kpi-value fs-5 text-success">Rs.{{ total_received|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-danger"><div class="kpi-label">Money Paid</div><div class="kpi-value fs-5 text-danger">Rs.{{ total_paid|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-info"><div class="kpi-label">Closing Balance</div><div class="kpi-value fs-5">Rs.{{ closing_balance|floatformat:2 }}</div></div></div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-3"><label class="form-label small mb-1">From Date</label><input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm"></div>
+      <div class="col-md-3"><label class="form-label small mb-1">To Date</label><input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm"></div>
+      <div class="col-md-3"><label class="form-label small mb-1">Opening Balance (Optional)</label><input type="number" step="0.01" name="opening_balance" value="{{ opening_str }}" placeholder="0.00" class="form-control form-control-sm"></div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+        <a href="{% url 'finance:cash_flow' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead><tr><th>Date</th><th>Direction</th><th>Category</th><th>Ref</th><th>Party</th><th>Description</th><th class="text-end">Received</th><th class="text-end">Paid</th><th class="text-end">Balance</th></tr></thead>
+      <tbody>
+        {% for r in page_obj %}
+        <tr>
+          <td>{{ r.date }}</td>
+          <td><span class="badge {% if r.direction == 'Inflow' %}bg-success-subtle text-success{% else %}bg-danger-subtle text-danger{% endif %}">{{ r.direction }}</span></td>
+          <td>{{ r.category }}</td>
+          <td>{{ r.reference }}</td>
+          <td>{{ r.party }}</td>
+          <td>{{ r.description }}</td>
+          <td class="text-end text-success">{% if r.received %}Rs.{{ r.received|floatformat:2 }}{% else %}-{% endif %}</td>
+          <td class="text-end text-danger">{% if r.paid %}Rs.{{ r.paid|floatformat:2 }}{% else %}-{% endif %}</td>
+          <td class="text-end fw-bold">Rs.{{ r.balance|floatformat:2 }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9">{% include 'partials/empty_state.html' with title="No cash flow transactions in selected range" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}

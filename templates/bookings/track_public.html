@@ -1,5 +1,9 @@
 {% extends 'base_auth.html' %}
+{% load static %}
 {% block title %}Shipment Tracking | {{ booking.booking_id }}{% endblock %}
+{% block extra_css %}
+<link href="{% static 'vendor/leaflet/leaflet.css' %}" rel="stylesheet">
+{% endblock %}
 {% block content %}
 <div class="card shadow-lg border-0">
   <div class="card-body p-4">
@@ -14,6 +18,14 @@
       <div><strong>To:</strong> {{ booking.delivery_address }}</div>
       <div><strong>Material:</strong> {{ booking.material_description }} ({{ booking.weight }} {{ booking.weight_unit }})</div>
       <div><strong>Vehicle:</strong> {{ booking.assigned_vehicle.registration_number|default:"Pending" }}</div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h6 class="fw-bold small text-uppercase text-muted mb-0">Live Route Map</h6>
+      <span class="badge {{ freshness.badge_class }}">{{ freshness.label }}</span>
+    </div>
+    <div class="tms-map-wrap mb-3">
+      <div id="publicTrackMap" class="tms-map-container tms-map-container--sm rounded border"></div>
     </div>
 
     <h6 class="fw-bold small text-uppercase text-muted">Trip Updates</h6>
@@ -39,4 +51,23 @@
     {% endif %}
   </div>
 </div>
+{% endblock %}
+{% block extra_js %}
+<script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+<script src="{% static 'js/smart_tms_maps.js' %}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const pts = {{ gps_points_json|safe }};
+  if (window.SmartTMSMaps) {
+    window.SmartTMSMaps.initRouteMap('publicTrackMap', pts, {
+      pickupLat: '{{ booking.pickup_lat|default:"" }}',
+      pickupLng: '{{ booking.pickup_lng|default:"" }}',
+      pickupLabel: '{{ booking.pickup_address|escapejs }}',
+      deliveryLat: '{{ booking.delivery_lat|default:"" }}',
+      deliveryLng: '{{ booking.delivery_lng|default:"" }}',
+      deliveryLabel: '{{ booking.delivery_address|escapejs }}',
+    });
+  }
+});
+</script>
 {% endblock %}

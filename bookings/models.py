@@ -129,6 +129,10 @@ class Booking(models.Model):
     class Meta:
         ordering = ['-booking_date', '-created_at']
 
+    @property
+    def loading_unloading_total(self):
+        return ((self.loading_charges or Decimal('0.00')) + (self.unloading_charges or Decimal('0.00'))).quantize(Decimal('0.01'))
+
     def recalculate_totals(self):
         self.total_charges = (
             (self.transport_charges or Decimal('0.00'))

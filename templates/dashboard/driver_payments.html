@@ -25,7 +25,7 @@
           <td>{{ s.present_days }}</td>
           <td>{{ s.trips_completed }}</td>
           <td>Rs.{{ s.gross_salary }}</td>
-          <td>Rs.{{ s.advance_deducted|add:s.other_deductions }}</td>
+          <td>Rs.{{ s.total_deductions }}</td>
           <td class="fw-bold">Rs.{{ s.net_payable }}</td>
           <td class="text-success">Rs.{{ s.paid_amount }}</td>
           <td><span class="badge bg-primary-subtle text-primary">{{ s.get_status_display }}</span></td>

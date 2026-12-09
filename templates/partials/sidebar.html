@@ -7,7 +7,7 @@
   <nav class="nav flex-column pb-4">
     {% if user.is_driver %}
       <div class="tms-nav-section">Driver Portal</div>
-      <a class="nav-link {% if request.resolver_match.url_name == 'driver_portal' %}active{% endif %}" href="{% url 'dashboard:driver_portal' %}">
+      <a class="nav-link {% if request.resolver_match.url_name == 'driver_portal' or request.resolver_match.url_name == 'driver_trip_detail' %}active{% endif %}" href="{% url 'dashboard:driver_portal' %}">
         <i class="bi bi-speedometer2"></i> My Dashboard
       </a>
       <a class="nav-link {% if request.resolver_match.url_name == 'driver_payments' %}active{% endif %}" href="{% url 'dashboard:driver_payments' %}">
@@ -18,10 +18,13 @@
       <a class="nav-link {% if request.resolver_match.url_name == 'customer_portal' %}active{% endif %}" href="{% url 'dashboard:customer_portal' %}">
         <i class="bi bi-speedometer2"></i> My Dashboard
       </a>
+      <a class="nav-link {% if request.resolver_match.url_name == 'customer_bookings_list' or request.resolver_match.url_name == 'customer_booking_detail' or request.resolver_match.url_name == 'customer_booking_document' %}active{% endif %}" href="{% url 'dashboard:customer_bookings_list' %}">
+        <i class="bi bi-journal-text"></i> Booking History
+      </a>
       <a class="nav-link {% if request.resolver_match.url_name == 'customer_booking_create' %}active{% endif %}" href="{% url 'dashboard:customer_booking_create' %}">
         <i class="bi bi-plus-circle"></i> New Booking
       </a>
-      <a class="nav-link {% if request.resolver_match.url_name == 'customer_invoices' %}active{% endif %}" href="{% url 'dashboard:customer_invoices' %}">
+      <a class="nav-link {% if request.resolver_match.url_name == 'customer_invoices' or request.resolver_match.url_name == 'customer_invoice_detail' or request.resolver_match.url_name == 'customer_payment_receipt' %}active{% endif %}" href="{% url 'dashboard:customer_invoices' %}">
         <i class="bi bi-receipt"></i> Invoices & Payments
       </a>
       <a class="nav-link {% if request.resolver_match.url_name == 'customer_feedbacks' %}active{% endif %}" href="{% url 'dashboard:customer_feedbacks' %}">
@@ -54,20 +57,44 @@
       <a class="nav-link {% if request.resolver_match.app_name == 'bookings' %}active{% endif %}" href="{% url 'bookings:list' %}">
         <i class="bi bi-journal-text"></i> Bookings
       </a>
-      <a class="nav-link {% if request.resolver_match.app_name == 'trips' %}active{% endif %}" href="{% url 'trips:list' %}">
-        <i class="bi bi-signpost-split"></i> Trips & Tracking
+      <a class="nav-link {% if request.resolver_match.app_name == 'trips' and request.resolver_match.url_name != 'live_tracking' and request.resolver_match.url_name != 'tracking_history' %}active{% endif %}" href="{% url 'trips:list' %}">
+        <i class="bi bi-signpost-split"></i> Trips & Dispatch
+      </a>
+      {% if user.effective_role in 'super_admin,admin,transport_manager' %}
+      <a class="nav-link {% if request.resolver_match.url_name == 'live_tracking' %}active{% endif %}" href="{% url 'trips:live_tracking' %}">
+        <i class="bi bi-geo-alt-fill"></i> Live Vehicle Map
+      </a>
+      {% endif %}
+      <a class="nav-link {% if request.resolver_match.url_name == 'tracking_history' %}active{% endif %}" href="{% url 'trips:tracking_history' %}">
+        <i class="bi bi-map"></i> Tracking History
       </a>
       <a class="nav-link {% if request.resolver_match.app_name == 'fuel' %}active{% endif %}" href="{% url 'fuel:list' %}">
         <i class="bi bi-fuel-pump"></i> Fuel & Diesel
       </a>
-      <a class="nav-link {% if request.resolver_match.app_name == 'maintenance' %}active{% endif %}" href="{% url 'maintenance:list' %}">
+      <a class="nav-link {% if request.resolver_match.app_name == 'maintenance' and request.resolver_match.url_name != 'predictions' %}active{% endif %}" href="{% url 'maintenance:list' %}">
         <i class="bi bi-wrench-adjustable"></i> Maintenance
       </a>
+      {% if user.effective_role in 'super_admin,admin,transport_manager,accountant' %}
+      <a class="nav-link {% if request.resolver_match.url_name == 'predictions' %}active{% endif %}" href="{% url 'maintenance:predictions' %}">
+        <i class="bi bi-shield-check"></i> Service Predictions
+      </a>
+      {% endif %}
 
       <div class="tms-nav-section">Accounts & Finance</div>
       <a class="nav-link {% if request.resolver_match.app_name == 'expenses' %}active{% endif %}" href="{% url 'expenses:list' %}">
         <i class="bi bi-cash-stack"></i> Expenses
       </a>
+      {% if user.effective_role in 'super_admin,admin,accountant' %}
+      <a class="nav-link {% if request.resolver_match.app_name == 'finance' and request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'finance:dashboard' %}">
+        <i class="bi bi-bank"></i> Finance Dashboard
+      </a>
+      <a class="nav-link {% if request.resolver_match.url_name == 'cash_flow' %}active{% endif %}" href="{% url 'finance:cash_flow' %}">
+        <i class="bi bi-cash-coin"></i> Cash Flow Report
+      </a>
+      <a class="nav-link {% if request.resolver_match.url_name == 'payment_reminders' %}active{% endif %}" href="{% url 'finance:payment_reminders' %}">
+        <i class="bi bi-alarm"></i> Payment Reminders
+      </a>
+      {% endif %}
       {% if user.effective_role in 'super_admin,admin,accountant,transport_manager' %}
       <a class="nav-link {% if request.resolver_match.url_name == 'invoice_list' %}active{% endif %}" href="{% url 'finance:invoice_list' %}">
         <i class="bi bi-file-earmark-text"></i> Invoices & LR
@@ -87,7 +114,10 @@
       {% endif %}
 
       <div class="tms-nav-section">Analytics & Admin</div>
-      <a class="nav-link {% if request.resolver_match.app_name == 'reports' %}active{% endif %}" href="{% url 'reports:index' %}">
+      <a class="nav-link {% if request.resolver_match.url_name == 'analytics' %}active{% endif %}" href="{% url 'reports:analytics' %}">
+        <i class="bi bi-pie-chart-fill"></i> BI Analytics
+      </a>
+      <a class="nav-link {% if request.resolver_match.app_name == 'reports' and request.resolver_match.url_name != 'analytics' %}active{% endif %}" href="{% url 'reports:index' %}">
         <i class="bi bi-bar-chart-line"></i> Reports Center
       </a>
       {% if user.effective_role in 'super_admin,admin' %}
@@ -114,7 +144,10 @@
       {% endif %}
     {% endif %}
 
-    <div class="tms-nav-section">Account</div>
+    <div class="tms-nav-section">Assistant & Account</div>
+    <a class="nav-link {% if request.resolver_match.app_name == 'assistant' %}active{% endif %}" href="{% url 'assistant:chat' %}">
+      <i class="bi bi-robot"></i> AI Business Assistant
+    </a>
     <a class="nav-link {% if request.resolver_match.app_name == 'notifications' %}active{% endif %}" href="{% url 'notifications:list' %}">
       <i class="bi bi-bell"></i> Notifications
       {% if unread_notifications_count %}

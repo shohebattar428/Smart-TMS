@@ -12,6 +12,7 @@ from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from accounts.models import ActivityLog, RolePermissionSetting, User
 from accounts.permissions import (
@@ -80,11 +81,19 @@ def login_view(request):
                     user=user,
                 )
                 next_url = request.POST.get('next') or request.GET.get('next')
-                if next_url and next_url.startswith('/'):
+                if next_url and url_has_allowed_host_and_scheme(
+                    next_url,
+                    allowed_hosts={request.get_host()},
+                    require_https=request.is_secure(),
+                ):
                     return redirect(next_url)
                 return _post_login_redirect(user)
         else:
-            messages.error(request, 'Invalid username or password.')
+            inactive_candidate = User.objects.filter(username=username).first()
+            if inactive_candidate and not inactive_candidate.is_active and inactive_candidate.check_password(password):
+                messages.error(request, 'Your account is deactivated. Contact your administrator.')
+            else:
+                messages.error(request, 'Invalid username or password.')
 
     return render(request, 'accounts/login.html', {
         'next': request.GET.get('next', ''),
@@ -636,6 +645,13 @@ def system_settings_view(request):
             'env_var': 'FASTAG_API_URL',
             'purpose': 'Automated toll transaction sync',
             'fallback': 'Direct FASTag expense entry under Expense Management.',
+        },
+        {
+            'name': 'Google Gemini AI Assistant',
+            'configured': bool(getattr(settings, 'GEMINI_API_KEY', '')),
+            'env_var': 'GEMINI_API_KEY, GEMINI_MODEL',
+            'purpose': 'Natural-language AI phrasing over verified TMS analytics',
+            'fallback': 'Built-in deterministic Rule-Based Transport Business Assistant.',
         },
     ]
     return render(request, 'accounts/system_settings.html', {

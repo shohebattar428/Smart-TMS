@@ -100,7 +100,7 @@
         </div>
         <div class="col-md-3">
           <label class="form-label small fw-semibold">Remaining Balance</label>
-          <input type="text" id="bkBalancePreview" class="form-control bg-light fw-bold" readonly value="{{ booking.remaining_balance|default:'0.00' }}">
+          <input type="text" id="bkBalancePreview" class="form-control bg-light fw-bold" readonly value="{{ booking.remaining_balance|default:'0.00' }}" data-advance="{{ booking.advance_amount|default:'0.00' }}">
         </div>
 
         <div class="col-12"><hr><h6 class="fw-bold">Vehicle & Driver Assignment (Optional)</h6></div>
@@ -142,9 +142,11 @@ document.querySelectorAll('.bk-calc').forEach((el) => {
   el.addEventListener('input', () => {
     const val = (id) => parseFloat(document.getElementById(id)?.value || 0) || 0;
     const total = val('bkTransport') + val('bkLoading') + val('bkUnloading') + val('bkOther');
-    const adv = val('bkAdvance');
+    const balEl = document.getElementById('bkBalancePreview');
+    const advEl = document.getElementById('bkAdvance');
+    const adv = advEl ? (parseFloat(advEl.value || 0) || 0) : (parseFloat(balEl?.dataset?.advance || 0) || 0);
     document.getElementById('bkTotalPreview').value = total.toFixed(2);
-    document.getElementById('bkBalancePreview').value = Math.max(total - adv, 0).toFixed(2);
+    balEl.value = Math.max(total - adv, 0).toFixed(2);
   });
 });
 </script>

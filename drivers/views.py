@@ -20,7 +20,9 @@ from accounts.utils import (
     ALLOWED_DOCUMENT_EXTENSIONS,
     ALLOWED_IMAGE_EXTENSIONS,
     log_activity,
+    parse_date_safe,
     parse_decimal,
+    parse_int,
     validate_uploaded_file,
 )
 from drivers.models import Driver, DriverAttendance, DriverSalaryRecord
@@ -350,8 +352,14 @@ def attendance_list(request):
 @role_required(*FINANCE_ROLES, User.Role.TRANSPORT_MANAGER)
 def salary_list(request):
     today = timezone.localdate()
-    month = int(request.GET.get('month', today.month))
-    year = int(request.GET.get('year', today.year))
+    raw_m = request.POST.get('month') or request.GET.get('month')
+    raw_y = request.POST.get('year') or request.GET.get('year')
+    month = parse_int(raw_m, today.month) or today.month
+    year = parse_int(raw_y, today.year) or today.year
+    if not (1 <= month <= 12):
+        month = today.month
+    if not (2000 <= year <= 2100):
+        year = today.year
 
     if request.method == 'POST':
         action = request.POST.get('action', 'generate')

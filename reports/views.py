@@ -1,5 +1,6 @@
 from collections import defaultdict
 from decimal import Decimal
+import json
 from django.core.paginator import Paginator
 from django.db.models import Count, Q, Sum
 from django.http import HttpResponse
@@ -7,15 +8,18 @@ from django.shortcuts import render
 
 from accounts.models import ActivityLog
 from accounts.permissions import REPORT_ROLES, role_required, scope_queryset_to_org
-from accounts.utils import log_activity
+from accounts.utils import log_activity, parse_date_safe
 from bookings.models import Booking
 from customers.models import Customer
 from customers.views import build_customer_ledger
 from drivers.models import Driver, DriverSalaryRecord
 from expenses.models import Expense
 from finance.models import Invoice, Payment
+from finance.services import build_cash_flow_ledger
 from fuel.models import FuelEntry
 from maintenance.models import MaintenanceRecord
+from organizations.models import Branch, Organization
+from reports.analytics import compute_bi_analytics
 from reports.exports import export_report_excel, export_report_pdf
 from trips.models import Trip
 from vehicles.models import Vehicle
@@ -39,14 +43,18 @@ REPORT_CATALOG = [
     ('maintenance', 'Vehicle Maintenance Report', 'Service history, garage, costs, and next due dates'),
     ('gst', 'GST Transaction Summary', 'CGST, SGST, IGST, and taxable totals'),
     ('owner_payments', 'Vehicle Owner Payment Report', 'Rented vehicle owner payouts and hire charges'),
+    ('cash_flow', 'Cash Flow Report', 'Chronological cash inflows, outflows, and net balance'),
+    ('expense_categories', 'Expense Category Report', 'Category-wise expense totals and percentages'),
 ]
 
 
 def _apply_date_range(qs, field, date_from, date_to):
-    if date_from:
-        qs = qs.filter(**{f'{field}__gte': date_from})
-    if date_to:
-        qs = qs.filter(**{f'{field}__lte': date_to})
+    df_parsed = parse_date_safe(date_from)
+    dt_parsed = parse_date_safe(date_to)
+    if df_parsed:
+        qs = qs.filter(**{f'{field}__gte': df_parsed})
+    if dt_parsed:
+        qs = qs.filter(**{f'{field}__lte': dt_parsed})
     return qs
 
 
@@ -312,6 +320,41 @@ def _build_report_data(request, report_key, q, date_from, date_to):
         summary = [('GST Invoices', qs.count()), ('Total GST', f'Rs.{tot_tax:.2f}')]
         return headers, rows, summary
 
+    if report_key == 'cash_flow':
+        headers = ['Date', 'Direction', 'Category', 'Reference', 'Party', 'Received (Rs.)', 'Paid (Rs.)', 'Balance (Rs.)']
+        cf = build_cash_flow_ledger(request, date_from=date_from, date_to=date_to)
+        rows = []
+        for e in cf['entries']:
+            if q and q.lower() not in f"{e['category']} {e['reference']} {e['party']}".lower():
+                continue
+            rows.append([
+                e['date'].isoformat(), e['direction'], e['category'], e['reference'],
+                e['party'], f"{e['received']:.2f}", f"{e['paid']:.2f}", f"{e['balance']:.2f}",
+            ])
+        summary = [
+            ('Total Received', f"Rs.{cf['total_received']:.2f}"),
+            ('Total Paid', f"Rs.{cf['total_paid']:.2f}"),
+            ('Net Cash Flow', f"Rs.{cf['net_cash_flow']:.2f}"),
+        ]
+        return headers, rows, summary
+
+    if report_key == 'expense_categories':
+        headers = ['Expense Category', 'Transactions', 'Total Amount (Rs.)', 'Share (%)']
+        qs = _apply_date_range(scope_queryset_to_org(Expense.objects.all(), request), 'expense_date', date_from, date_to)
+        cat_map = dict(Expense.Category.choices)
+        grouped = qs.values('category').annotate(cnt=Count('id'), total=Sum('amount')).order_by('-total')
+        grand = qs.aggregate(s=Sum('amount'))['s'] or Decimal('0.00')
+        rows = []
+        for g in grouped:
+            lbl = cat_map.get(g['category'], g['category'])
+            if q and q.lower() not in lbl.lower():
+                continue
+            amt = g['total'] or Decimal('0.00')
+            share = (amt / grand * Decimal('100.00')).quantize(Decimal('0.1')) if grand > 0 else Decimal('0.0')
+            rows.append([lbl, g['cnt'], f'{amt:.2f}', f'{share}%'])
+        summary = [('Total Expenses', f'Rs.{grand:.2f}')]
+        return headers, rows, summary
+
     # owner_payments
     headers = ['Receipt No', 'Date', 'Vehicle', 'Owner Name', 'Method', 'Amount (Rs.)', 'Notes']
     qs = _apply_date_range(
@@ -333,6 +376,68 @@ def _build_report_data(request, report_key, q, date_from, date_to):
 def report_index(request):
     return render(request, 'reports/report_index.html', {
         'catalog': REPORT_CATALOG,
+    })
+
+
+@role_required(*REPORT_ROLES)
+def analytics_dashboard(request):
+    """Advanced Business Intelligence & Analytics Dashboard with 10 charts and filters."""
+    preset = request.GET.get('preset', 'all').strip() or 'all'
+    date_from = request.GET.get('date_from', '').strip()
+    date_to = request.GET.get('date_to', '').strip()
+    org_id = request.GET.get('organization', '').strip() if request.user.is_super_admin else ''
+    branch_id = request.GET.get('branch', '').strip()
+    vehicle_id = request.GET.get('vehicle', '').strip()
+    driver_id = request.GET.get('driver', '').strip()
+    customer_id = request.GET.get('customer', '').strip()
+
+    data = compute_bi_analytics(
+        request,
+        preset=preset,
+        date_from_str=date_from,
+        date_to_str=date_to,
+        org_id=org_id,
+        branch_id=branch_id,
+        vehicle_id=vehicle_id,
+        driver_id=driver_id,
+        customer_id=customer_id,
+    )
+
+    organizations = Organization.objects.filter(is_active=True).order_by('name') if request.user.is_super_admin else []
+    branches = scope_queryset_to_org(Branch.objects.filter(is_active=True), request)
+    vehicles = scope_queryset_to_org(Vehicle.objects.all(), request)
+    drivers = scope_queryset_to_org(Driver.objects.all(), request)
+    customers = scope_queryset_to_org(Customer.objects.all(), request)
+
+    return render(request, 'reports/analytics_dashboard.html', {
+        'kpis': data['kpis'],
+        'charts_json': json.dumps(data['charts']),
+        'insights': data['insights'],
+        'veh_profit_rows': data['veh_profit_rows'][:10],
+        'drv_perf_rows': data['drv_perf_rows'][:10],
+        'cust_rev_rows': data['cust_rev_rows'][:10],
+        'organizations': organizations,
+        'branches': branches,
+        'vehicles': vehicles,
+        'drivers': drivers,
+        'customers': customers,
+        'preset': preset,
+        'date_from': date_from,
+        'date_to': date_to,
+        'org_id': org_id,
+        'branch_id': branch_id,
+        'vehicle_id': vehicle_id,
+        'driver_id': driver_id,
+        'customer_id': customer_id,
+        'preset_choices': [
+            ('all', 'All Time'),
+            ('today', 'Today'),
+            ('week', 'This Week'),
+            ('month', 'This Month'),
+            ('prev_month', 'Previous Month'),
+            ('year', 'This Year'),
+            ('custom', 'Custom Range'),
+        ],
     })
 
 

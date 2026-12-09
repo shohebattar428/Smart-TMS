@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+{% block title %}Payment Reminders{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-0"><i class="bi bi-alarm me-2 text-primary"></i>Payment Reminders &amp; Overdue Monitor</h4>
+    <p class="text-muted small mb-0">Monitor due dates, trigger in-app &amp; email payment reminders, and configure reminder frequency.</p>
+  </div>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="send_reminders">
+    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-send"></i> Send Payment Reminders Now</button>
+  </form>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4"><div class="kpi-card kpi-danger"><div class="kpi-label">Overdue Invoices</div><div class="kpi-value text-danger">{{ overdue_invoices|length }}</div></div></div>
+  <div class="col-md-4"><div class="kpi-card kpi-warning"><div class="kpi-label">Due Today</div><div class="kpi-value text-warning-emphasis">{{ due_today_invoices|length }}</div></div></div>
+  <div class="col-md-4"><div class="kpi-card kpi-info"><div class="kpi-label">Upcoming Due</div><div class="kpi-value">{{ upcoming_invoices|length }}</div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="card h-100">
+      <div class="card-header">Overdue &amp; Pending Invoices</div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+          <thead><tr><th>Invoice</th><th>Customer</th><th>Due Date</th><th>Pending</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {% for row in overdue_invoices %}
+            <tr class="table-danger">
+              <td><a href="{% url 'finance:invoice_detail' row.invoice.pk %}" class="fw-bold">{{ row.invoice.invoice_number }}</a></td>
+              <td>{{ row.invoice.customer.name }}</td>
+              <td>{{ row.invoice.due_date }} <span class="badge bg-danger">{{ row.days_overdue }}d overdue</span></td>
+              <td class="fw-bold text-danger">Rs.{{ row.invoice.pending_amount }}</td>
+              <td>{{ row.invoice.get_status_display }}</td>
+              <td><a href="{% url 'finance:payment_create' %}?invoice={{ row.invoice.pk }}" class="btn btn-success btn-sm py-0">Collect</a></td>
+            </tr>
+            {% endfor %}
+            {% for inv in due_today_invoices %}
+            <tr class="table-warning">
+              <td><a href="{% url 'finance:invoice_detail' inv.pk %}" class="fw-bold">{{ inv.invoice_number }}</a></td>
+              <td>{{ inv.customer.name }}</td>
+              <td>{{ inv.due_date }} <span class="badge bg-warning text-dark">Due Today</span></td>
+              <td class="fw-bold">Rs.{{ inv.pending_amount }}</td>
+              <td>{{ inv.get_status_display }}</td>
+              <td><a href="{% url 'finance:payment_create' %}?invoice={{ inv.pk }}" class="btn btn-success btn-sm py-0">Collect</a></td>
+            </tr>
+            {% endfor %}
+            {% for row in upcoming_invoices %}
+            <tr>
+              <td><a href="{% url 'finance:invoice_detail' row.invoice.pk %}" class="fw-bold">{{ row.invoice.invoice_number }}</a></td>
+              <td>{{ row.invoice.customer.name }}</td>
+              <td>{{ row.invoice.due_date }} <span class="badge bg-info-subtle text-info-emphasis">in {{ row.days_left }}d</span></td>
+              <td class="fw-bold">Rs.{{ row.invoice.pending_amount }}</td>
+              <td>{{ row.invoice.get_status_display }}</td>
+              <td><a href="{% url 'finance:payment_create' %}?invoice={{ row.invoice.pk }}" class="btn btn-outline-success btn-sm py-0">Collect</a></td>
+            </tr>
+            {% endfor %}
+            {% if not overdue_invoices and not due_today_invoices and not upcoming_invoices %}
+            <tr><td colspan="6" class="text-center text-muted py-4">No overdue or upcoming due invoices found.</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    {% if cfg %}
+    <div class="card mb-3">
+      <div class="card-header">Reminder Frequency Settings</div>
+      <div class="card-body">
+        <form method="post" class="small">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="save_config">
+          <div class="mb-2">
+            <label class="form-label fw-semibold">Remind Upcoming Days Before Due</label>
+            <input type="number" min="0" name="upcoming_days_before" class="form-control form-control-sm" value="{{ cfg.upcoming_days_before }}">
+          </div>
+          <div class="mb-2">
+            <label class="form-label fw-semibold">Overdue Repeat Interval (Days)</label>
+            <input type="number" min="1" name="overdue_repeat_days" class="form-control form-control-sm" value="{{ cfg.overdue_repeat_days }}">
+          </div>
+          <div class="form-check mb-1">
+            <input type="checkbox" name="enable_in_app" id="remInApp" class="form-check-input" {% if cfg.enable_in_app %}checked{% endif %}>
+            <label class="form-check-label" for="remInApp">Send In-App Notifications</label>
+          </div>
+          <div class="form-check mb-3">
+            <input type="checkbox" name="enable_email" id="remEmail" class="form-check-input" {% if cfg.enable_email %}checked{% endif %}>
+            <label class="form-check-label" for="remEmail">Send Email Notifications (when SMTP configured)</label>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm w-100">Save Settings</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <div class="card-header">Recent Payment Notifications</div>
+      <ul class="list-group list-group-flush small">
+        {% for n in reminder_history %}
+        <li class="list-group-item">
+          <div class="fw-semibold">{{ n.title }}</div>
+          <div class="text-muted">{{ n.recipient.username }} &bull; {{ n.created_at|date:"Y-m-d H:i" }}</div>
+        </li>
+        {% empty %}
+        <li class="list-group-item text-center text-muted py-3">No payment reminder history yet.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

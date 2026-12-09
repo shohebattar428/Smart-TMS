@@ -1,5 +1,6 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
+import json
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -12,6 +13,7 @@ from accounts.models import ActivityLog, User
 from accounts.permissions import (
     FINANCE_ROLES,
     STAFF_ROLES,
+    get_active_organization,
     get_org_object_or_404,
     get_target_organization_for_create,
     role_required,
@@ -20,7 +22,10 @@ from accounts.permissions import (
 from accounts.utils import (
     ALLOWED_DOCUMENT_EXTENSIONS,
     log_activity,
+    parse_date_safe,
     parse_decimal,
+    parse_int,
+    safe_get_by_pk,
     validate_uploaded_file,
 )
 from bookings.models import Booking
@@ -28,11 +33,13 @@ from customers.models import Customer
 from customers.views import build_customer_ledger
 from drivers.models import Driver, DriverSalaryRecord
 from expenses.models import Expense
-from finance.models import Invoice, Payment, record_customer_payment_atomic
+from finance.models import Invoice, Payment, PaymentReminderConfig, record_customer_payment_atomic
 from finance.pdf_utils import build_invoice_pdf, build_payment_receipt_pdf
+from finance.services import build_cash_flow_ledger, get_or_create_reminder_config, run_payment_reminders
 from notifications.models import Notification
 from notifications.services import notify_user
 from organizations.models import Organization
+from reports.exports import export_report_excel, export_report_pdf
 from trips.models import Trip
 from vehicles.models import Vehicle
 
@@ -90,11 +97,11 @@ def invoice_create(request):
     selected_booking = None
     booking_pk = request.GET.get('booking') or request.POST.get('booking')
     if booking_pk:
-        selected_booking = bookings.filter(pk=booking_pk).first()
+        selected_booking = safe_get_by_pk(bookings, booking_pk)
 
     if request.method == 'POST':
-        booking = bookings.filter(pk=request.POST.get('booking')).first() if request.POST.get('booking') else None
-        customer = customers.filter(pk=request.POST.get('customer')).first() or (booking.customer if booking else None)
+        booking = safe_get_by_pk(bookings, request.POST.get('booking'))
+        customer = safe_get_by_pk(customers, request.POST.get('customer')) or (booking.customer if booking else None)
         org = customer.organization if customer else get_target_organization_for_create(request)
 
         invoice_date = request.POST.get('invoice_date', '').strip() or timezone.localdate().isoformat()
@@ -242,6 +249,8 @@ def invoice_edit(request, pk):
     return render(request, 'finance/invoice_form.html', {
         'mode': 'edit',
         'invoice': invoice,
+        'today': timezone.localdate().isoformat(),
+        'default_due': '',
     })
 
 
@@ -304,6 +313,8 @@ def payment_list(request):
     method = request.GET.get('payment_method', '').strip()
     date_from = request.GET.get('date_from', '').strip()
     date_to = request.GET.get('date_to', '').strip()
+    df_parsed = parse_date_safe(date_from)
+    dt_parsed = parse_date_safe(date_to)
 
     if q:
         qs = qs.filter(
@@ -318,10 +329,10 @@ def payment_list(request):
         qs = qs.filter(party_type=party_type)
     if method:
         qs = qs.filter(payment_method=method)
-    if date_from:
-        qs = qs.filter(payment_date__gte=date_from)
-    if date_to:
-        qs = qs.filter(payment_date__lte=date_to)
+    if df_parsed:
+        qs = qs.filter(payment_date__gte=df_parsed)
+    if dt_parsed:
+        qs = qs.filter(payment_date__lte=dt_parsed)
 
     cust_received = qs.filter(party_type=Payment.PartyType.CUSTOMER, status=Payment.Status.COMPLETED).exclude(
         payment_category=Payment.Category.REFUND
@@ -367,7 +378,7 @@ def payment_create(request):
 
     selected_invoice = None
     if request.GET.get('invoice'):
-        selected_invoice = invoices.filter(pk=request.GET.get('invoice')).first()
+        selected_invoice = safe_get_by_pk(invoices, request.GET.get('invoice'))
 
     if request.method == 'POST':
         party_type = request.POST.get('party_type', Payment.PartyType.CUSTOMER)
@@ -383,8 +394,8 @@ def payment_create(request):
         elif party_type == Payment.PartyType.CUSTOMER:
             inv_id = request.POST.get('invoice', '').strip()
             cust_id = request.POST.get('customer', '').strip()
-            invoice = Invoice.objects.filter(pk=inv_id).first() if inv_id else None
-            customer = customers.filter(pk=cust_id).first() or (invoice.customer if invoice else None)
+            invoice = safe_get_by_pk(scope_queryset_to_org(Invoice.objects.all(), request), inv_id)
+            customer = safe_get_by_pk(customers, cust_id) or (invoice.customer if invoice else None)
             if not customer:
                 messages.error(request, 'Please select a valid customer or invoice.')
             else:
@@ -420,10 +431,16 @@ def payment_create(request):
         elif party_type == Payment.PartyType.DRIVER:
             drv_id = request.POST.get('driver', '').strip()
             sal_id = request.POST.get('driver_salary_record', '').strip()
-            driver = drivers.filter(pk=drv_id).first()
-            sal_rec = salary_records.filter(pk=sal_id).first() if sal_id else None
+            driver = safe_get_by_pk(drivers, drv_id)
+            sal_rec = safe_get_by_pk(salary_records, sal_id)
             if not driver:
                 messages.error(request, 'Please select a valid driver.')
+            elif reference_number and Payment.objects.filter(
+                organization=driver.organization,
+                reference_number=reference_number,
+                status=Payment.Status.COMPLETED,
+            ).exists():
+                messages.error(request, f'A completed payment with reference "{reference_number}" already exists.')
             else:
                 with transaction.atomic():
                     driver = Driver.objects.select_for_update().get(pk=driver.pk)
@@ -476,9 +493,15 @@ def payment_create(request):
 
         elif party_type == Payment.PartyType.VEHICLE_OWNER:
             veh_id = request.POST.get('vehicle', '').strip()
-            vehicle = scope_queryset_to_org(Vehicle.objects.all(), request).filter(pk=veh_id).first()
+            vehicle = safe_get_by_pk(scope_queryset_to_org(Vehicle.objects.all(), request), veh_id)
             if not vehicle:
                 messages.error(request, 'Please select a valid vehicle.')
+            elif reference_number and Payment.objects.filter(
+                organization=vehicle.organization,
+                reference_number=reference_number,
+                status=Payment.Status.COMPLETED,
+            ).exists():
+                messages.error(request, f'A completed payment with reference "{reference_number}" already exists.')
             else:
                 with transaction.atomic():
                     payment = Payment.objects.create(
@@ -579,7 +602,7 @@ def payment_verify(request, pk):
 def customer_ledger(request):
     customers = scope_queryset_to_org(Customer.objects.all(), request)
     customer_id = request.GET.get('customer', '').strip()
-    selected_customer = customers.filter(pk=customer_id).first() if customer_id else customers.first()
+    selected_customer = safe_get_by_pk(customers, customer_id) or customers.first()
 
     entries = []
     closing_balance = Decimal('0.00')
@@ -605,11 +628,13 @@ def trip_pnl_view(request):
     date_to = request.GET.get('date_to', '').strip()
     vehicle_id = request.GET.get('vehicle', '').strip()
     driver_id = request.GET.get('driver', '').strip()
+    df_parsed = parse_date_safe(date_from)
+    dt_parsed = parse_date_safe(date_to)
 
-    if date_from:
-        trips_qs = trips_qs.filter(created_at__date__gte=date_from)
-    if date_to:
-        trips_qs = trips_qs.filter(created_at__date__lte=date_to)
+    if df_parsed:
+        trips_qs = trips_qs.filter(created_at__date__gte=df_parsed)
+    if dt_parsed:
+        trips_qs = trips_qs.filter(created_at__date__lte=dt_parsed)
     if vehicle_id:
         trips_qs = trips_qs.filter(vehicle_id=vehicle_id)
     if driver_id:
@@ -658,4 +683,233 @@ def trip_pnl_view(request):
         'date_to': date_to,
         'vehicle_id': vehicle_id,
         'driver_id': driver_id,
+    })
+
+
+@role_required(*FINANCE_ROLES)
+def finance_dashboard(request):
+    """Comprehensive Finance & Cash Flow Dashboard for Accountant / Admin / Super Admin."""
+    today = timezone.localdate()
+    invoices_qs = scope_queryset_to_org(Invoice.objects.exclude(status=Invoice.Status.CANCELLED), request)
+    expenses_qs = scope_queryset_to_org(Expense.objects.all(), request)
+    payments_qs = scope_queryset_to_org(Payment.objects.all(), request)
+    salary_qs = scope_queryset_to_org(
+        DriverSalaryRecord.objects.exclude(status=DriverSalaryRecord.Status.PAID),
+        request,
+    )
+
+    total_income = invoices_qs.aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+    total_taxable_income = invoices_qs.aggregate(s=Sum('subtotal'))['s'] or Decimal('0.00')
+    total_expenses = expenses_qs.aggregate(s=Sum('amount'))['s'] or Decimal('0.00')
+    direct_trip_expenses = expenses_qs.filter(
+        category__in=[
+            Expense.Category.DIESEL,
+            Expense.Category.TOLL,
+            Expense.Category.FASTAG,
+            Expense.Category.LOADING,
+            Expense.Category.UNLOADING,
+            Expense.Category.DRIVER_PAYMENT,
+        ]
+    ).aggregate(s=Sum('amount'))['s'] or Decimal('0.00')
+    gross_profit = total_taxable_income - direct_trip_expenses
+    net_profit = total_income - total_expenses
+
+    total_receivables = invoices_qs.aggregate(s=Sum('pending_amount'))['s'] or Decimal('0.00')
+    total_payables = sum((s.balance_amount for s in salary_qs), Decimal('0.00'))
+
+    payments_received = payments_qs.filter(
+        party_type=Payment.PartyType.CUSTOMER, status=Payment.Status.COMPLETED
+    ).exclude(payment_category=Payment.Category.REFUND).aggregate(s=Sum('amount'))['s'] or Decimal('0.00')
+    payments_pending_verification = payments_qs.filter(
+        party_type=Payment.PartyType.CUSTOMER, status=Payment.Status.PENDING
+    ).aggregate(s=Sum('amount'))['s'] or Decimal('0.00')
+
+    cash_summary = build_cash_flow_ledger(request)
+
+    # Customer outstanding breakdown
+    customer_outstandings = (
+        invoices_qs.filter(pending_amount__gt=0)
+        .values('customer_id', 'customer__name')
+        .annotate(pending=Sum('pending_amount'))
+        .order_by('-pending')[:10]
+    )
+
+    # Monthly 6-month chart
+    labels = []
+    inc_series = []
+    exp_series = []
+    cf_series = []
+    y, m = today.year, today.month
+    buckets = []
+    for _ in range(6):
+        buckets.append((y, m))
+        m -= 1
+        if m == 0:
+            m = 12
+            y -= 1
+    buckets.reverse()
+
+    for yr, mo in buckets:
+        labels.append(date(yr, mo, 1).strftime('%b %Y'))
+        inc = invoices_qs.filter(invoice_date__year=yr, invoice_date__month=mo).aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+        exp = expenses_qs.filter(expense_date__year=yr, expense_date__month=mo).aggregate(s=Sum('amount'))['s'] or Decimal('0.00')
+        rec = payments_qs.filter(
+            party_type=Payment.PartyType.CUSTOMER, status=Payment.Status.COMPLETED,
+            payment_date__year=yr, payment_date__month=mo,
+        ).exclude(payment_category=Payment.Category.REFUND).aggregate(s=Sum('amount'))['s'] or Decimal('0.00')
+        inc_series.append(float(inc))
+        exp_series.append(float(exp))
+        cf_series.append(float(rec - exp))
+
+    overdue_count = invoices_qs.filter(pending_amount__gt=0, due_date__lt=today).count()
+
+    return render(request, 'finance/finance_dashboard.html', {
+        'total_income': total_income,
+        'total_expenses': total_expenses,
+        'gross_profit': gross_profit,
+        'net_profit': net_profit,
+        'total_receivables': total_receivables,
+        'total_payables': total_payables,
+        'payments_received': payments_received,
+        'payments_pending_verification': payments_pending_verification,
+        'net_cash_flow': cash_summary['net_cash_flow'],
+        'cash_received': cash_summary['total_received'],
+        'cash_paid': cash_summary['total_paid'],
+        'customer_outstandings': customer_outstandings,
+        'overdue_count': overdue_count,
+        'chart_labels_json': json.dumps(labels),
+        'chart_inc_json': json.dumps(inc_series),
+        'chart_exp_json': json.dumps(exp_series),
+        'chart_cf_json': json.dumps(cf_series),
+    })
+
+
+@role_required(*FINANCE_ROLES)
+def cash_flow_report(request):
+    """Detailed Cash Flow Management & Exportable Report."""
+    date_from = request.GET.get('date_from', '').strip()
+    date_to = request.GET.get('date_to', '').strip()
+    opening_str = request.GET.get('opening_balance', '').strip()
+    opening_val = parse_decimal(opening_str, '0.00')
+    if opening_val is None:
+        opening_val = Decimal('0.00')
+
+    data = build_cash_flow_ledger(
+        request,
+        date_from=date_from,
+        date_to=date_to,
+        opening_balance=opening_val,
+    )
+
+    export_fmt = request.GET.get('export', '').strip().lower()
+    headers = ['Date', 'Direction', 'Category', 'Reference', 'Party', 'Description', 'Received (Rs.)', 'Paid (Rs.)', 'Balance (Rs.)']
+    rows_for_export = [
+        [
+            r['date'].isoformat(),
+            r['direction'],
+            r['category'],
+            r['reference'],
+            r['party'],
+            r['description'],
+            f"{r['received']:.2f}",
+            f"{r['paid']:.2f}",
+            f"{r['balance']:.2f}",
+        ]
+        for r in data['entries']
+    ]
+
+    if export_fmt == 'xlsx':
+        xlsx_bytes = export_report_excel('Cash Flow Report', headers, rows_for_export)
+        log_activity(request, ActivityLog.Action.EXPORT, 'finance', 'Exported Cash Flow Report to Excel')
+        resp = HttpResponse(xlsx_bytes, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        resp['Content-Disposition'] = 'attachment; filename="cash_flow_report.xlsx"'
+        return resp
+    if export_fmt == 'pdf':
+        subtitle = f"Period: {date_from or 'All'} to {date_to or 'All'} | Opening: Rs.{opening_val:.2f} | Closing: Rs.{data['closing_balance']:.2f}"
+        pdf_bytes = export_report_pdf('Cash Flow Report', subtitle, headers, rows_for_export)
+        log_activity(request, ActivityLog.Action.EXPORT, 'finance', 'Exported Cash Flow Report to PDF')
+        resp = HttpResponse(pdf_bytes, content_type='application/pdf')
+        resp['Content-Disposition'] = 'attachment; filename="cash_flow_report.pdf"'
+        return resp
+
+    paginator = Paginator(data['entries'], 30)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    return render(request, 'finance/cash_flow.html', {
+        'page_obj': page_obj,
+        'opening_balance': data['opening_balance'],
+        'total_received': data['total_received'],
+        'total_paid': data['total_paid'],
+        'net_cash_flow': data['net_cash_flow'],
+        'closing_balance': data['closing_balance'],
+        'date_from': date_from,
+        'date_to': date_to,
+        'opening_str': opening_str,
+    })
+
+
+@role_required(*FINANCE_ROLES)
+def payment_reminders_view(request):
+    """Due-date & overdue invoice monitor, reminder frequency config, and notification history."""
+    today = date.today()
+    active_org = get_active_organization(request)
+    if not active_org and request.user.organization_id:
+        active_org = request.user.organization
+    if not active_org:
+        active_org = Organization.objects.filter(is_active=True).first()
+
+    if request.method == 'POST':
+        action = request.POST.get('action', '').strip()
+        if action == 'send_reminders':
+            sent = run_payment_reminders(organization=active_org if not request.user.is_super_admin else get_active_organization(request))
+            log_activity(request, ActivityLog.Action.CREATE, 'finance', f'Triggered payment reminders ({sent} notification(s))')
+            messages.success(request, f'Payment reminder check completed. {sent} new reminder(s) sent.')
+            return redirect('finance:payment_reminders')
+        elif action == 'save_config' and active_org:
+            cfg = get_or_create_reminder_config(active_org)
+            cfg.upcoming_days_before = max(parse_int(request.POST.get('upcoming_days_before'), 3) or 0, 0)
+            cfg.overdue_repeat_days = max(parse_int(request.POST.get('overdue_repeat_days'), 7) or 1, 1)
+            cfg.enable_in_app = request.POST.get('enable_in_app') == 'on'
+            cfg.enable_email = request.POST.get('enable_email') == 'on'
+            cfg.save()
+            log_activity(request, ActivityLog.Action.UPDATE, 'finance', 'Updated payment reminder frequency config', organization=active_org)
+            messages.success(request, 'Reminder settings updated.')
+            return redirect('finance:payment_reminders')
+
+    cfg = get_or_create_reminder_config(active_org) if active_org else None
+    invoices_qs = scope_queryset_to_org(
+        Invoice.objects.filter(
+            status__in=[Invoice.Status.UNPAID, Invoice.Status.PARTIALLY_PAID],
+            pending_amount__gt=0,
+        ).select_related('customer').order_by('due_date', '-invoice_date'),
+        request,
+    )
+
+    overdue_invoices = []
+    due_today_invoices = []
+    upcoming_invoices = []
+    for inv in invoices_qs:
+        if not inv.due_date:
+            continue
+        days_diff = (inv.due_date - today).days
+        if days_diff < 0:
+            overdue_invoices.append({'invoice': inv, 'days_overdue': abs(days_diff)})
+        elif days_diff == 0:
+            due_today_invoices.append(inv)
+        elif days_diff <= (cfg.upcoming_days_before if cfg else 3):
+            upcoming_invoices.append({'invoice': inv, 'days_left': days_diff})
+
+    reminder_history = scope_queryset_to_org(
+        Notification.objects.filter(category=Notification.Category.PAYMENT).select_related('recipient'),
+        request,
+    )[:20]
+
+    return render(request, 'finance/payment_reminders.html', {
+        'cfg': cfg,
+        'active_org': active_org,
+        'overdue_invoices': overdue_invoices,
+        'due_today_invoices': due_today_invoices,
+        'upcoming_invoices': upcoming_invoices,
+        'all_pending_invoices': invoices_qs[:30],
+        'reminder_history': reminder_history,
     })

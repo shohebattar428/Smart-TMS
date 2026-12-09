@@ -238,3 +238,130 @@ class FleetOperationsAndIsolationTests(TestCase):
         # Running again same day does not duplicate notifications
         count_again = generate_system_reminders(organization=self.org)
         self.assertEqual(count_again, 0)
+
+    def test_live_tracking_gps_ingest_validation_and_permissions(self):
+        from datetime import timedelta
+        import json
+        from django.utils import timezone
+        from trips.models import TripLocationLog, VehicleGPSTracker
+        from trips.services import compute_gps_freshness, register_gps_tracker
+
+        booking = Booking.objects.create(
+            organization=self.org, customer=self.customer1,
+            pickup_address='Pune', delivery_address='Mumbai', material_description='Steel',
+            transport_charges=Decimal('10000.00'),
+        )
+        trip = Trip.objects.create(
+            organization=self.org, booking=booking, vehicle=self.vehicle, driver=self.driver1,
+            starting_location='Pune', destination='Mumbai', starting_km=10000, status=Trip.Status.IN_TRANSIT,
+        )
+
+        # Register GPS tracker device
+        tracker, raw_key = register_gps_tracker(self.vehicle, 'DEV-IMEI-001', 'Teltonika FMB')
+
+        # Unauthenticated ingest fails with 401
+        resp_unauth = self.client.post(reverse('trips:gps_ingest_api'), {'latitude': '18.52', 'longitude': '73.85'})
+        self.assertEqual(resp_unauth.status_code, 401)
+
+        # Invalid device key fails with 403
+        resp_bad_key = self.client.post(
+            reverse('trips:gps_ingest_api'),
+            data=json.dumps({'latitude': '18.52', 'longitude': '73.85'}),
+            content_type='application/json',
+            HTTP_X_GPS_DEVICE_ID='DEV-IMEI-001',
+            HTTP_X_GPS_DEVICE_KEY='wrong-key',
+        )
+        self.assertEqual(resp_bad_key.status_code, 403)
+
+        # Invalid coordinates (>90 lat) rejected with 400
+        resp_bad_coords = self.client.post(
+            reverse('trips:gps_ingest_api'),
+            data=json.dumps({'latitude': '125.00', 'longitude': '73.85'}),
+            content_type='application/json',
+            HTTP_X_GPS_DEVICE_ID='DEV-IMEI-001',
+            HTTP_X_GPS_DEVICE_KEY=raw_key,
+        )
+        self.assertEqual(resp_bad_coords.status_code, 400)
+
+        # Valid hardware device ingest succeeds and attaches to active trip
+        resp_ok = self.client.post(
+            reverse('trips:gps_ingest_api'),
+            data=json.dumps({'latitude': '18.520430', 'longitude': '73.856744', 'speed_kmh': '54.5', 'odometer_km': 10050}),
+            content_type='application/json',
+            HTTP_X_GPS_DEVICE_ID='DEV-IMEI-001',
+            HTTP_X_GPS_DEVICE_KEY=raw_key,
+        )
+        self.assertEqual(resp_ok.status_code, 201)
+        self.assertEqual(TripLocationLog.objects.filter(trip=trip, source=TripLocationLog.Source.GPS_DEVICE).count(), 1)
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.current_odometer, 10050)
+
+        # Freshness check: live now, outdated if > 30 mins
+        self.assertEqual(compute_gps_freshness(timezone.now())['state'], 'live')
+        self.assertEqual(compute_gps_freshness(timezone.now() - timedelta(minutes=45))['state'], 'outdated')
+        self.assertEqual(compute_gps_freshness(None)['state'], 'none')
+
+        # Tracking dashboard & history access: TM allowed, Customer denied
+        self.client.force_login(self.tm)
+        self.assertEqual(self.client.get(reverse('trips:live_tracking')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('trips:tracking_history')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('trips:gps_data_api', args=[trip.pk])).status_code, 200)
+
+        # Customer 1 can read GPS API for own trip; Customer 2 gets 403
+        self.client.force_login(self.cust_user_1)
+        self.assertEqual(self.client.get(reverse('trips:live_tracking')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('trips:gps_data_api', args=[trip.pk])).status_code, 200)
+        self.client.force_login(self.cust_user_2)
+        self.assertEqual(self.client.get(reverse('trips:gps_data_api', args=[trip.pk])).status_code, 403)
+
+    def test_map_referrer_policy_and_shared_leaflet_assets(self):
+        from django.contrib.staticfiles import finders
+
+        for asset in (
+            'vendor/leaflet/leaflet.css',
+            'vendor/leaflet/leaflet.js',
+            'vendor/leaflet/images/marker-icon.png',
+            'vendor/leaflet/images/marker-icon-2x.png',
+            'vendor/leaflet/images/marker-shadow.png',
+            'vendor/leaflet/images/layers.png',
+            'vendor/leaflet/images/layers-2x.png',
+            'js/smart_tms_maps.js',
+        ):
+            self.assertIsNotNone(finders.find(asset), msg=f'Missing static map asset: {asset}')
+
+        booking = Booking.objects.create(
+            organization=self.org, customer=self.customer1,
+            pickup_address='Pune', delivery_address='Mumbai', material_description='Steel',
+            transport_charges=Decimal('10000.00'),
+        )
+        trip = Trip.objects.create(
+            organization=self.org, booking=booking, vehicle=self.vehicle, driver=self.driver1,
+            starting_location='Pune', destination='Mumbai', starting_km=10000, status=Trip.Status.IN_TRANSIT,
+        )
+
+        # Public QR tracking page
+        pub_resp = self.client.get(reverse('bookings:track', args=[booking.tracking_token]))
+        self.assertEqual(pub_resp.status_code, 200)
+        self.assertEqual(pub_resp['Referrer-Policy'], 'strict-origin-when-cross-origin')
+        self.assertContains(pub_resp, 'smart_tms_maps.js')
+        self.assertContains(pub_resp, 'publicTrackMap')
+
+        # Staff map pages
+        self.client.force_login(self.tm)
+        for url, map_id in (
+            (reverse('trips:live_tracking'), 'liveFleetMap'),
+            (reverse('trips:tracking_history'), 'historyMap'),
+            (reverse('trips:detail', args=[trip.pk]), 'tripDetailMap'),
+        ):
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp['Referrer-Policy'], 'strict-origin-when-cross-origin')
+            self.assertContains(resp, 'smart_tms_maps.js')
+            self.assertContains(resp, map_id)
+
+        # Customer map page
+        self.client.force_login(self.cust_user_1)
+        cust_resp = self.client.get(reverse('dashboard:customer_booking_detail', args=[booking.pk]))
+        self.assertEqual(cust_resp.status_code, 200)
+        self.assertEqual(cust_resp['Referrer-Policy'], 'strict-origin-when-cross-origin')
+        self.assertContains(cust_resp, 'customerTrackMap')

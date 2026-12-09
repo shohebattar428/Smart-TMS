@@ -18,6 +18,9 @@ urlpatterns = [
     path('payments/<int:pk>/receipt/', views.payment_receipt, name='payment_receipt'),
     path('payments/<int:pk>/verify/', views.payment_verify, name='payment_verify'),
 
+    path('dashboard/', views.finance_dashboard, name='dashboard'),
+    path('cash-flow/', views.cash_flow_report, name='cash_flow'),
+    path('reminders/', views.payment_reminders_view, name='payment_reminders'),
     path('ledger/', views.customer_ledger, name='customer_ledger'),
     path('trip-pnl/', views.trip_pnl_view, name='trip_pnl'),
 ]

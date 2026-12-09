@@ -11,6 +11,7 @@ env/
 
 # Environment variables
 .env
+DEMO_CREDENTIALS.local.md
 
 # Django
 db.sqlite3

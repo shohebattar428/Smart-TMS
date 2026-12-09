@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     'finance',
     'notifications',
     'reports',
+    'assistant',
 ]
 
 MIDDLEWARE = [
@@ -175,6 +176,8 @@ RAZORPAY_KEY_SECRET = config('RAZORPAY_KEY_SECRET', default='')
 SMS_WEBHOOK_URL = config('SMS_WEBHOOK_URL', default='')
 WHATSAPP_WEBHOOK_URL = config('WHATSAPP_WEBHOOK_URL', default='')
 FASTAG_API_URL = config('FASTAG_API_URL', default='')
+GEMINI_API_KEY = config('GEMINI_API_KEY', default='')
+GEMINI_MODEL = config('GEMINI_MODEL', default='gemini-2.5-flash')
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
@@ -182,6 +185,9 @@ FASTAG_API_URL = config('FASTAG_API_URL', default='')
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 AUTH_USER_MODEL = 'accounts.User'
+
+# Send origin Referer on cross-origin requests so OpenStreetMap tiles comply with OSM Tile Usage Policy
+SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
 
 MESSAGE_TAGS = {
     messages_constants.ERROR: 'danger',

@@ -9,7 +9,10 @@ class MaintenanceRecord(models.Model):
     class MaintenanceType(models.TextChoices):
         SERVICING = 'servicing', 'Regular Servicing'
         OIL_CHANGE = 'oil_change', 'Oil Change'
-        TYRE_REPLACEMENT = 'tyre_replacement', 'Tyre Replacement'
+        ENGINE_OIL = 'engine_oil', 'Engine Oil Service'
+        BRAKE_INSPECTION = 'brake_inspection', 'Brake Inspection'
+        TYRE_REPLACEMENT = 'tyre_replacement', 'Tyre Replacement / Inspection'
+        BATTERY_INSPECTION = 'battery_inspection', 'Battery Inspection'
         SPARE_PARTS = 'spare_parts', 'Spare Parts'
         REPAIR = 'repair', 'Repair'
         INSPECTION = 'inspection', 'Inspection'
@@ -76,3 +79,44 @@ class MaintenanceRecord(models.Model):
 
     def __str__(self):
         return f"{self.vehicle.registration_number} - {self.get_maintenance_type_display()} ({self.service_date})"
+
+
+class MaintenanceRuleConfig(models.Model):
+    """Configurable rule-based maintenance and document expiry thresholds per organization."""
+
+    class RuleCode(models.TextChoices):
+        ENGINE_OIL = 'engine_oil', 'Engine Oil Service'
+        GENERAL_SERVICE = 'general_service', 'General Vehicle Servicing'
+        BRAKE_INSPECTION = 'brake_inspection', 'Brake Inspection'
+        TYRE_SERVICE = 'tyre_service', 'Tyre Replacement / Inspection'
+        BATTERY_INSPECTION = 'battery_inspection', 'Battery Inspection'
+        INSURANCE_RENEWAL = 'insurance_renewal', 'Insurance Renewal'
+        PUC_RENEWAL = 'puc_renewal', 'PUC Renewal'
+        FITNESS_RENEWAL = 'fitness_renewal', 'Fitness Certificate Renewal'
+        PERMIT_RENEWAL = 'permit_renewal', 'Permit Renewal'
+
+    organization = models.ForeignKey(
+        'organizations.Organization',
+        on_delete=models.CASCADE,
+        related_name='maintenance_rules',
+    )
+    rule_code = models.CharField(max_length=30, choices=RuleCode.choices)
+    interval_km = models.PositiveIntegerField(default=0, help_text='0 if time-based only')
+    interval_days = models.PositiveIntegerField(default=180, help_text='0 if km-based only')
+    due_soon_km = models.PositiveIntegerField(default=1000)
+    due_soon_days = models.PositiveIntegerField(default=15)
+    upcoming_days = models.PositiveIntegerField(default=30)
+    is_active = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['organization__name', 'rule_code']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['organization', 'rule_code'],
+                name='uniq_maint_rule_per_org',
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.organization.code} - {self.get_rule_code_display()}"

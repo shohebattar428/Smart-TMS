@@ -1,3 +1,6 @@
+import hashlib
+import secrets
+from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
@@ -7,7 +10,7 @@ from bookings.models import Booking
 from drivers.models import Driver
 from notifications.models import Notification
 from notifications.services import notify_org_staff, notify_user
-from trips.models import Trip, TripLocationLog
+from trips.models import Trip, TripLocationLog, VehicleGPSTracker
 from vehicles.models import Vehicle
 
 
@@ -203,6 +206,10 @@ def complete_trip_atomic(trip, *, ending_km, unloading_details='', delivery_proo
                 vehicle.status = Vehicle.Status.AVAILABLE
         vehicle.save(update_fields=['current_odometer', 'status', 'updated_at'])
 
+        # Re-evaluate rule-based maintenance predictions after trip odometer update
+        from maintenance.predictor import evaluate_and_notify_vehicle
+        evaluate_and_notify_vehicle(vehicle)
+
         driver = Driver.objects.select_for_update().get(pk=trip.driver_id)
         if not Trip.objects.filter(driver=driver, status__in=Trip.ACTIVE_STATUSES).exclude(pk=trip.pk).exists():
             if driver.status == Driver.Status.ON_TRIP:
@@ -270,12 +277,60 @@ def cancel_trip_atomic(trip, user=None, request=None):
         return trip
 
 
-def record_gps_location(trip, latitude, longitude, speed_kmh=None, location_note='', user=None):
-    return TripLocationLog.objects.create(
+def record_gps_location(trip=None, latitude=None, longitude=None, speed_kmh=None,
+                        location_note='', user=None, vehicle=None, heading_deg=None,
+                        odometer_km=None, source=TripLocationLog.Source.MANUAL):
+    """Record a validated real GPS ping on a trip and/or vehicle (never fabricated)."""
+    target_vehicle = vehicle or (trip.vehicle if trip else None)
+    log = TripLocationLog.objects.create(
         trip=trip,
+        vehicle=target_vehicle,
         latitude=latitude,
         longitude=longitude,
         speed_kmh=speed_kmh,
+        heading_deg=heading_deg,
+        odometer_km=odometer_km,
+        source=source,
         location_note=location_note[:255],
         recorded_by=user,
     )
+    if target_vehicle and odometer_km is not None and odometer_km > target_vehicle.current_odometer:
+        target_vehicle.current_odometer = odometer_km
+        target_vehicle.save(update_fields=['current_odometer', 'updated_at'])
+        from maintenance.predictor import evaluate_and_notify_vehicle
+        evaluate_and_notify_vehicle(target_vehicle)
+    return log
+
+
+def compute_gps_freshness(last_recorded_at, stale_minutes=30):
+    """Return freshness dict ('live', 'outdated', or 'none') for honest GPS display."""
+    if not last_recorded_at:
+        return {'state': 'none', 'label': 'No GPS Signal', 'badge_class': 'bg-secondary-subtle text-dark'}
+    age = timezone.now() - last_recorded_at
+    if age <= timedelta(minutes=stale_minutes):
+        return {'state': 'live', 'label': 'Live', 'badge_class': 'bg-success-subtle text-success'}
+    mins = int(age.total_seconds() // 60)
+    if mins < 120:
+        age_txt = f'{mins}m ago'
+    else:
+        age_txt = f'{mins // 60}h ago'
+    return {'state': 'outdated', 'label': f'Outdated ({age_txt})', 'badge_class': 'bg-warning-subtle text-warning-emphasis'}
+
+
+def hash_device_key(raw_key):
+    return hashlib.sha256(raw_key.encode('utf-8')).hexdigest()
+
+
+def register_gps_tracker(vehicle, device_id, device_name=''):
+    """Create or rotate a VehicleGPSTracker and return (tracker, raw_api_key)."""
+    raw_key = f"tms_gps_{secrets.token_urlsafe(24)}"
+    tracker, _ = VehicleGPSTracker.objects.update_or_create(
+        vehicle=vehicle,
+        defaults={
+            'device_id': device_id.strip(),
+            'device_name': device_name.strip(),
+            'api_key_hash': hash_device_key(raw_key),
+            'is_active': True,
+        },
+    )
+    return tracker, raw_key

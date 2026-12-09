@@ -53,3 +53,15 @@ class ReportsAndExportsTests(TestCase):
             pdf_resp = self.client.get(f'{url}?export=pdf')
             self.assertEqual(pdf_resp.status_code, 200, msg=f'Failed PDF export: {key}')
             self.assertTrue(pdf_resp.content.startswith(b'%PDF'), msg=f'Invalid PDF bytes for: {key}')
+
+    def test_bi_analytics_dashboard_presets_and_isolation(self):
+        org2 = Organization.objects.create(name='Other Org', code='OTHER', phone='9000000000', address='Delhi')
+        Vehicle.objects.create(organization=org2, registration_number='DL01ZZ9999', name='Other Truck')
+
+        self.client.force_login(self.admin)
+        for preset in ('all', 'today', 'week', 'month', 'prev_month', 'year'):
+            resp = self.client.get(f"{reverse('reports:analytics')}?preset={preset}")
+            self.assertEqual(resp.status_code, 200, msg=f'Failed BI preset: {preset}')
+        resp_all = self.client.get(reverse('reports:analytics'))
+        self.assertContains(resp_all, 'MH31AA1111')
+        self.assertNotContains(resp_all, 'DL01ZZ9999')

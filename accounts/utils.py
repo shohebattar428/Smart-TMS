@@ -3,6 +3,7 @@ import os
 import uuid
 from decimal import Decimal, InvalidOperation
 from django.core.files.base import ContentFile
+from django.utils.dateparse import parse_date
 from accounts.models import ActivityLog
 
 
@@ -61,6 +62,25 @@ def parse_int(value, default=None):
         return int(str(value).strip())
     except (ValueError, TypeError):
         return None
+
+
+def parse_date_safe(value, default=None):
+    """Parse YYYY-MM-DD date string safely; returns default on blank or invalid input."""
+    if value is None:
+        return default
+    s = str(value).strip()
+    if not s:
+        return default
+    parsed = parse_date(s)
+    return parsed if parsed is not None else default
+
+
+def safe_get_by_pk(queryset, raw_id, **extra):
+    """Look up a row by integer PK safely, returning None for blank or non-numeric IDs."""
+    pk = parse_int(raw_id)
+    if pk is None or pk <= 0:
+        return None
+    return (queryset.filter(pk=pk, **extra) if extra else queryset.filter(pk=pk)).first()
 
 
 def get_client_ip(request):

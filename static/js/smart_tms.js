@@ -15,6 +15,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Loading indicator on non-AJAX form submit
   const loader = document.getElementById('tmsLoader');
+  window.addEventListener('pageshow', () => {
+    if (loader) loader.style.display = 'none';
+  });
   document.querySelectorAll('form[data-loading="true"]').forEach((form) => {
     form.addEventListener('submit', () => {
       if (loader) loader.style.display = 'flex';

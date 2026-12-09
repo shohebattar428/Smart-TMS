@@ -1,5 +1,6 @@
 asgiref==3.13.0
 Django==5.2.20
+google-genai==3.8.0
 mysqlclient==2.3.2
 openpyxl==3.1.5
 pillow==13.0.0

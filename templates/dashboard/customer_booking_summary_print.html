@@ -1,0 +1,26 @@
+{% extends 'base_print.html' %}
+{% block title %}Booking Summary {{ booking.booking_id }}{% endblock %}
+{% block content %}
+<div class="border p-4">
+  <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-3">
+    <div>
+      <h4 class="fw-bold text-primary mb-0">{{ booking.organization.name }}</h4>
+      <div class="small">{{ booking.organization.address }} | Ph: {{ booking.organization.phone }}</div>
+    </div>
+    <div class="text-end">
+      <h5 class="fw-bold mb-0">BOOKING CONFIRMATION</h5>
+      <div class="small"><strong>Booking ID:</strong> {{ booking.booking_id }}</div>
+      <div class="small"><strong>Date:</strong> {{ booking.booking_date }}</div>
+    </div>
+  </div>
+  <table class="table table-bordered small">
+    <tr><th style="width: 30%;">Customer</th><td>{{ booking.customer.name }} ({{ booking.customer.mobile }})</td></tr>
+    <tr><th>Status</th><td>{{ booking.get_status_display }}</td></tr>
+    <tr><th>Pickup Location</th><td>{{ booking.pickup_address }}</td></tr>
+    <tr><th>Delivery Location</th><td>{{ booking.delivery_address }}</td></tr>
+    <tr><th>Material</th><td>{{ booking.material_description }} — {{ booking.weight }} {{ booking.weight_unit }} (Qty: {{ booking.quantity }})</td></tr>
+    <tr><th>Assigned Vehicle</th><td>{{ booking.assigned_vehicle.registration_number|default:"Pending" }}</td></tr>
+    <tr><th>Total Charges</th><td>Rs.{{ booking.total_charges }} (Advance: Rs.{{ booking.advance_amount }} | Balance: Rs.{{ booking.remaining_balance }})</td></tr>
+  </table>
+</div>
+{% endblock %}

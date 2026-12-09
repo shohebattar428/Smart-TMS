@@ -4,14 +4,15 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="fw-bold mb-0">Invoice {{ invoice.invoice_number }}</h4>
   <div class="d-flex gap-2">
-    <a href="?format=pdf" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-pdf"></i> Download PDF</a>
+    <a href="?format=pdf" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-pdf"></i> Download PDF</a>
+    <a href="{% url 'dashboard:customer_feedbacks' %}" class="btn btn-outline-primary btn-sm">Payment Query</a>
     <a href="{% url 'dashboard:customer_invoices' %}" class="btn btn-outline-secondary btn-sm">Back</a>
   </div>
 </div>
 
 <div class="row g-3">
   <div class="col-lg-7">
-    <div class="card">
+    <div class="card mb-3">
       <div class="card-header">Invoice Summary</div>
       <div class="card-body small">
         <div class="row g-2 mb-3">
@@ -22,7 +23,7 @@
         </div>
         <table class="table table-sm">
           <tr><td>Transport Charges</td><td class="text-end">Rs.{{ invoice.transport_charges }}</td></tr>
-          <tr><td>Loading & Unloading</td><td class="text-end">Rs.{{ invoice.loading_charges|add:invoice.unloading_charges }}</td></tr>
+          <tr><td>Loading & Unloading</td><td class="text-end">Rs.{{ invoice.loading_unloading_total }}</td></tr>
           <tr><td>Additional Charges</td><td class="text-end">Rs.{{ invoice.additional_charges }}</td></tr>
           <tr><td>Discount</td><td class="text-end">-Rs.{{ invoice.discount }}</td></tr>
           <tr><td>Tax (GST)</td><td class="text-end">Rs.{{ invoice.tax_amount }}</td></tr>
@@ -32,12 +33,35 @@
         </table>
       </div>
     </div>
+
+    <div class="card">
+      <div class="card-header">Payments Applied</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead><tr><th>Receipt</th><th>Date</th><th>Method</th><th>Amount</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {% for p in payments %}
+            <tr>
+              <td>{{ p.receipt_number }}</td>
+              <td>{{ p.payment_date }}</td>
+              <td>{{ p.get_payment_method_display }}</td>
+              <td class="fw-bold">Rs.{{ p.amount }}</td>
+              <td>{{ p.get_status_display }}</td>
+              <td class="text-end"><a href="{% url 'dashboard:customer_payment_receipt' p.pk %}?format=pdf" class="btn btn-outline-danger btn-sm py-0">Receipt</a></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="text-center text-muted py-3">No payments yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
   </div>
 
   <div class="col-lg-5">
     {% if invoice.pending_amount > 0 %}
     <div class="card mb-3">
-      <div class="card-header">Submit Payment / Reference</div>
+      <div class="card-header">Submit Payment Reference</div>
       <div class="card-body">
         {% if not razorpay_configured %}
           <div class="alert alert-info small">

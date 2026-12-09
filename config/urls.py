@@ -19,6 +19,7 @@ urlpatterns = [
     path('finance/', include('finance.urls')),
     path('notifications/', include('notifications.urls')),
     path('reports/', include('reports.urls')),
+    path('assistant/', include('assistant.urls')),
 ]
 
 if settings.DEBUG:

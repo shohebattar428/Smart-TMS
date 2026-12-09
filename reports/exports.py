@@ -1,4 +1,5 @@
 import io
+from xml.sax.saxutils import escape as xml_escape
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from reportlab.lib import colors
@@ -52,8 +53,8 @@ def export_report_pdf(title, subtitle, headers, rows):
     )
     styles = getSampleStyleSheet()
     elements = [
-        Paragraph(f"<b>Smart-TMS — {title}</b>", styles['Heading2']),
-        Paragraph(subtitle or '', styles['Normal']),
+        Paragraph(f"<b>Smart-TMS — {xml_escape(title or '')}</b>", styles['Heading2']),
+        Paragraph(xml_escape(subtitle or ''), styles['Normal']),
         Spacer(1, 4 * mm),
     ]
 
