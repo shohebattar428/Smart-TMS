@@ -1,9 +1,9 @@
 {% extends 'base.html' %}
 {% block title %}AI Business Assistant{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="tms-page-header">
   <div>
-    <h4 class="fw-bold mb-0"><i class="bi bi-robot me-2 text-primary"></i>Smart-TMS Business Assistant</h4>
+    <h4 class="tms-page-title"><i class="bi bi-robot text-primary"></i>Smart-TMS Business Assistant</h4>
     <p class="text-muted small mb-0">
       Ask natural-language questions about your authorized Smart-TMS records.
       {% if gemini_configured %}
@@ -15,45 +15,50 @@
   </div>
   <form method="post" action="{% url 'assistant:clear' %}">
     {% csrf_token %}
-    <button type="submit" class="btn btn-outline-secondary btn-sm"><i class="bi bi-trash"></i> Clear History</button>
+    <button type="submit" class="btn btn-outline-secondary btn-sm"><i class="bi bi-trash me-1"></i>Clear History</button>
   </form>
 </div>
 
 <div class="row g-3">
   <div class="col-lg-4">
-    <div class="card">
-      <div class="card-header">Quick Questions</div>
-      <div class="card-body d-flex flex-wrap gap-2">
+    <div class="card h-100">
+      <div class="card-header"><i class="bi bi-lightning-charge me-2 text-info"></i>Quick Prompts</div>
+      <div class="card-body d-flex flex-column gap-2">
         {% for q_text in suggestions %}
-        <button type="button" class="btn btn-outline-primary btn-sm text-start js-ask-suggestion" data-q="{{ q_text }}">{{ q_text }}</button>
+        <button type="button" class="btn btn-outline-primary btn-sm text-start js-ask-suggestion py-2 px-3" data-q="{{ q_text }}">
+          <i class="bi bi-arrow-return-right me-1 opacity-75"></i>{{ q_text }}
+        </button>
         {% endfor %}
       </div>
     </div>
   </div>
 
   <div class="col-lg-8">
-    <div class="card">
-      <div class="card-header">Conversation</div>
-      <div id="assistantChatBody" class="card-body" style="max-height: 480px; overflow-y: auto;">
+    <div class="card tms-chat-shell overflow-hidden">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><span class="tms-live-dot me-2"></span>Business Copilot Stream</span>
+        <span class="small text-muted">Role-scoped telemetry</span>
+      </div>
+      <div id="assistantChatBody" class="tms-chat-body">
         {% for msg in chat_history %}
           {% if msg.sender == 'user' %}
             <div class="d-flex justify-content-end mb-3">
-              <div class="bg-primary text-white rounded-3 px-3 py-2 small" style="max-width: 80%;">
+              <div class="tms-chat-bubble-user small">
                 <div>{{ msg.message }}</div>
-                <div class="opacity-75 mt-1" style="font-size: 0.7rem;">{{ msg.created_at|date:"H:i" }}</div>
+                <div class="opacity-75 mt-1 text-end" style="font-size: 0.7rem;">{{ msg.created_at|date:"H:i" }}</div>
               </div>
             </div>
           {% else %}
             <div class="d-flex justify-content-start mb-3">
-              <div class="bg-light border rounded-3 p-3 small" style="max-width: 92%;">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                  <strong class="text-primary">Assistant</strong>
-                  <span class="badge bg-secondary-subtle text-dark ms-2">{{ msg.get_provider_display }}</span>
+              <div class="tms-chat-bubble-ai small">
+                <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
+                  <strong class="text-primary"><i class="bi bi-stars me-1"></i>Assistant</strong>
+                  <span class="badge bg-secondary-subtle text-dark">{{ msg.get_provider_display }}</span>
                 </div>
                 <div style="white-space: pre-line;">{{ msg.message }}</div>
                 {% if msg.structured_data.rows %}
-                <div class="table-responsive mt-2">
-                  <table class="table table-sm table-bordered bg-white mb-1">
+                <div class="table-responsive mt-2 rounded border">
+                  <table class="table table-sm mb-0 small">
                     <thead><tr>{% for h in msg.structured_data.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
                     <tbody>
                       {% for row in msg.structured_data.rows %}
@@ -75,16 +80,25 @@
           {% endif %}
         {% empty %}
           <div class="text-center text-muted py-5 small">
-            <i class="bi bi-chat-dots fs-1 d-block mb-2"></i>
-            Click a quick question on the left or ask your own question below.
+            <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3" style="width: 56px; height: 56px; background: rgba(56, 189, 248, 0.1); border: 1px solid var(--tms-border);">
+              <i class="bi bi-chat-dots fs-4 text-info"></i>
+            </div>
+            <h6 class="fw-semibold" style="color: var(--tms-text);">Ask Smart-TMS Copilot</h6>
+            <p class="mb-0">Click a quick question on the left or ask your own question below.</p>
           </div>
         {% endfor %}
+        <div id="assistantTypingIndicator" class="d-none justify-content-start mb-2">
+          <div class="tms-chat-bubble-ai small py-2 px-3">
+            <span class="text-muted me-2">Analyzing records</span>
+            <span class="tms-typing-dots"><span></span><span></span><span></span></span>
+          </div>
+        </div>
       </div>
-      <div class="card-footer bg-white">
+      <div class="card-footer">
         <form id="assistantForm" method="post" class="d-flex gap-2">
           {% csrf_token %}
           <input type="text" name="question" id="assistantInput" class="form-control" placeholder="Ask about revenue, net profit, vehicles, drivers, pending payments, maintenance..." required>
-          <button type="submit" class="btn btn-primary text-nowrap"><i class="bi bi-send"></i> Ask</button>
+          <button type="submit" id="assistantSubmitBtn" class="btn btn-primary text-nowrap px-3"><i class="bi bi-send me-1"></i>Ask</button>
         </form>
       </div>
     </div>
@@ -96,11 +110,22 @@
 <script>
 const chatBox = document.getElementById('assistantChatBody');
 if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+const form = document.getElementById('assistantForm');
+const typingEl = document.getElementById('assistantTypingIndicator');
+if (form) {
+  form.addEventListener('submit', () => {
+    if (typingEl) {
+      typingEl.classList.remove('d-none');
+      typingEl.classList.add('d-flex');
+      if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+    }
+  });
+}
 document.querySelectorAll('.js-ask-suggestion').forEach((btn) => {
   btn.addEventListener('click', () => {
     const inp = document.getElementById('assistantInput');
     inp.value = btn.dataset.q;
-    document.getElementById('assistantForm').submit();
+    form.requestSubmit ? form.requestSubmit() : form.submit();
   });
 });
 </script>

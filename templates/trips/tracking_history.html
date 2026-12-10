@@ -1,9 +1,9 @@
 {% extends 'base.html' %}
 {% block title %}Vehicle Tracking History{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <h4 class="fw-bold mb-0"><i class="bi bi-map me-2 text-primary"></i>Vehicle Tracking History</h4>
-  <a href="{% url 'trips:live_tracking' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-geo-alt-fill"></i> Live Vehicle Map</a>
+<div class="tms-page-header">
+  <h4 class="tms-page-title"><i class="bi bi-map text-primary"></i>Vehicle Tracking History</h4>
+  <a href="{% url 'trips:live_tracking' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-geo-alt-fill me-1"></i>Live Vehicle Map</a>
 </div>
 
 <div class="card mb-3">

@@ -1,26 +1,26 @@
 {% extends 'base.html' %}
 {% block title %}Live Vehicle Tracking{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="tms-page-header">
   <div>
-    <h4 class="fw-bold mb-0"><i class="bi bi-geo-alt-fill me-2 text-primary"></i>Live Vehicle Tracking</h4>
-    <p class="text-muted small mb-0">Interactive OpenStreetMap view of recorded vehicle GPS telemetry (stale > 30m marked Outdated; never fabricated).</p>
+    <h4 class="tms-page-title"><span class="tms-live-dot me-1"></span>Live Vehicle Tracking</h4>
+    <p class="text-muted small mb-0">Interactive OpenStreetMap view of recorded vehicle GPS telemetry (stale &gt; 30m marked Outdated; never fabricated).</p>
   </div>
   <div class="d-flex gap-2">
-    <a href="{% url 'trips:tracking_history' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-map"></i> Movement History</a>
+    <a href="{% url 'trips:tracking_history' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-map me-1"></i>Movement History</a>
     <a href="{% url 'trips:list' %}" class="btn btn-outline-secondary btn-sm">All Trips</a>
   </div>
 </div>
 
-<div class="row g-3 mb-3">
-  <div class="col-4"><div class="kpi-card kpi-success"><div class="kpi-label">Live GPS (&le; 30m)</div><div class="kpi-value text-success">{{ live_count }}</div></div></div>
-  <div class="col-4"><div class="kpi-card kpi-warning"><div class="kpi-label">Outdated GPS</div><div class="kpi-value text-warning-emphasis">{{ outdated_count }}</div></div></div>
-  <div class="col-4"><div class="kpi-card"><div class="kpi-label">No GPS Signal</div><div class="kpi-value text-muted">{{ no_signal_count }}</div></div></div>
+<div class="row g-3 mb-3 tms-stagger">
+  <div class="col-4"><div class="kpi-card kpi-success"><div class="kpi-label">Live GPS (&le; 30m)</div><div class="kpi-value text-success" data-countup="true">{{ live_count }}</div></div></div>
+  <div class="col-4"><div class="kpi-card kpi-warning"><div class="kpi-label">Outdated GPS</div><div class="kpi-value text-warning-emphasis" data-countup="true">{{ outdated_count }}</div></div></div>
+  <div class="col-4"><div class="kpi-card"><div class="kpi-label">No GPS Signal</div><div class="kpi-value text-muted" data-countup="true">{{ no_signal_count }}</div></div></div>
 </div>
 
 <div class="row g-3 mb-4">
   <div class="col-lg-8">
-    <div class="card h-100">
+    <div class="card h-100 overflow-hidden">
       <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-globe-asia-australia me-1 text-primary"></i>Fleet Map (Leaflet + OpenStreetMap)</span>
         <form method="get" class="d-flex gap-2">
@@ -36,7 +36,7 @@
       </div>
       <div class="card-body p-0">
         <div class="tms-map-wrap">
-          <div id="liveFleetMap" class="tms-map-container tms-map-container--lg" style="border-radius: 0 0 0.75rem 0.75rem;"></div>
+          <div id="liveFleetMap" class="tms-map-container tms-map-container--lg" style="border-radius: 0 0 0.95rem 0.95rem;"></div>
         </div>
       </div>
     </div>
@@ -94,13 +94,13 @@
 </div>
 
 <div class="card">
-  <div class="card-header">Fleet Location & Trip Status</div>
+  <div class="card-header">Fleet Location &amp; Trip Status</div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0 small">
       <thead>
         <tr>
           <th>Vehicle</th>
-          <th>Current Trip & Driver</th>
+          <th>Current Trip &amp; Driver</th>
           <th>Route</th>
           <th>Last Known Coordinates</th>
           <th>Last Update</th>
@@ -111,12 +111,12 @@
         {% for row in fleet_rows %}
         <tr>
           <td>
-            <a href="{% url 'vehicles:detail' row.vehicle.pk %}" class="fw-bold text-decoration-none">{{ row.vehicle.registration_number }}</a>
+            <a href="{% url 'vehicles:detail' row.vehicle.pk %}" class="fw-bold text-decoration-none font-mono">{{ row.vehicle.registration_number }}</a>
             <div class="text-muted">{{ row.vehicle.get_status_display }}</div>
           </td>
           <td>
             {% if row.active_trip %}
-              <a href="{% url 'trips:detail' row.active_trip.pk %}" class="fw-semibold">{{ row.active_trip.trip_id }}</a>
+              <a href="{% url 'trips:detail' row.active_trip.pk %}" class="fw-semibold font-mono text-decoration-none">{{ row.active_trip.trip_id }}</a>
               <span class="badge bg-info-subtle text-info-emphasis">{{ row.active_trip.get_status_display }}</span>
               <div class="text-muted">Driver: {{ row.active_trip.driver.full_name }}</div>
             {% else %}
@@ -136,7 +136,7 @@
               <span class="text-muted">Not recorded</span>
             {% endif %}
           </td>
-          <td>{% if row.latest_log %}{{ row.latest_log.recorded_at|date:"Y-m-d H:i" }}{% else %}-{% endif %}</td>
+          <td class="text-nowrap">{% if row.latest_log %}{{ row.latest_log.recorded_at|date:"Y-m-d H:i" }}{% else %}-{% endif %}</td>
           <td><span class="badge {{ row.freshness.badge_class }}">{{ row.freshness.label }}</span></td>
         </tr>
         {% empty %}

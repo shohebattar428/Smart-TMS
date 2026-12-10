@@ -1,40 +1,59 @@
 {% extends 'base.html' %}
 {% block title %}Driver Portal{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="fw-bold mb-0"><i class="bi bi-truck me-2 text-primary"></i>Driver Portal</h4>
-  <a href="{% url 'dashboard:driver_payments' %}" class="btn btn-outline-primary btn-sm">
-    <i class="bi bi-wallet2"></i> Salary & Payments
-  </a>
+<div class="tms-hero-banner">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <div class="d-inline-flex align-items-center gap-2 small fw-semibold text-info-emphasis mb-1">
+        <span class="tms-live-dot"></span> Driver Dispatch Cockpit
+      </div>
+      <h4 class="fw-bold mb-0"><i class="bi bi-truck me-2 text-primary"></i>Driver Portal</h4>
+    </div>
+    <a href="{% url 'dashboard:driver_payments' %}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-wallet2 me-1"></i>Salary &amp; Payments
+    </a>
+  </div>
 </div>
 
 {% if not driver %}
   <div class="alert alert-warning">Your user account is not yet linked to a Driver profile. Contact your administrator.</div>
 {% else %}
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4 tms-stagger">
   <div class="col-6 col-md-3">
     <div class="kpi-card">
-      <div class="kpi-label">Active Trips</div>
-      <div class="kpi-value">{{ active_trips.count }}</div>
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="kpi-label">Active Trips</div>
+        <span class="kpi-icon-badge"><i class="bi bi-signpost-split"></i></span>
+      </div>
+      <div class="kpi-value" data-countup="true">{{ active_trips.count }}</div>
     </div>
   </div>
   <div class="col-6 col-md-3">
     <div class="kpi-card kpi-success">
-      <div class="kpi-label">Completed Trips</div>
-      <div class="kpi-value">{{ completed_count }}</div>
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="kpi-label">Completed Trips</div>
+        <span class="kpi-icon-badge"><i class="bi bi-check2-circle"></i></span>
+      </div>
+      <div class="kpi-value text-success" data-countup="true">{{ completed_count }}</div>
     </div>
   </div>
   <div class="col-6 col-md-3">
     <div class="kpi-card kpi-info">
-      <div class="kpi-label">Total Distance</div>
-      <div class="kpi-value">{{ total_km }} KM</div>
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="kpi-label">Total Distance</div>
+        <span class="kpi-icon-badge"><i class="bi bi-speedometer2"></i></span>
+      </div>
+      <div class="kpi-value" data-countup="true">{{ total_km }} KM</div>
     </div>
   </div>
   <div class="col-6 col-md-3">
     <div class="kpi-card kpi-warning">
-      <div class="kpi-label">Advance / Paid</div>
-      <div class="kpi-value">Rs.{{ total_paid|floatformat:2 }}</div>
-      <div class="small text-muted">Advance bal: Rs.{{ driver.advance_balance|floatformat:2 }}</div>
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="kpi-label">Advance / Paid</div>
+        <span class="kpi-icon-badge"><i class="bi bi-wallet2"></i></span>
+      </div>
+      <div class="kpi-value" data-countup="true">Rs.{{ total_paid|floatformat:2 }}</div>
+      <div class="small text-muted mt-1">Advance bal: Rs.{{ driver.advance_balance|floatformat:2 }}</div>
     </div>
   </div>
 </div>
@@ -42,7 +61,7 @@
 <div class="card mb-4">
   <div class="card-header"><i class="bi bi-signpost-split me-2 text-primary"></i>My Assigned Active Trips</div>
   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0">
+    <table class="table table-hover align-middle mb-0 small">
       <thead>
         <tr>
           <th>Trip ID</th>
@@ -56,10 +75,10 @@
       <tbody>
         {% for t in active_trips %}
         <tr>
-          <td class="fw-semibold">{{ t.trip_id }}</td>
-          <td>{{ t.vehicle.registration_number }}</td>
-          <td>{{ t.starting_location }} -> {{ t.destination }}</td>
-          <td>{{ t.starting_km }}</td>
+          <td class="fw-semibold font-mono">{{ t.trip_id }}</td>
+          <td class="font-mono">{{ t.vehicle.registration_number }}</td>
+          <td>{{ t.starting_location }} &rarr; {{ t.destination }}</td>
+          <td class="font-mono">{{ t.starting_km }}</td>
           <td><span class="badge bg-primary-subtle text-primary">{{ t.get_status_display }}</span></td>
           <td class="text-end">
             <a href="{% url 'dashboard:driver_trip_detail' t.pk %}" class="btn btn-primary btn-sm">Open Trip</a>
@@ -74,17 +93,17 @@
 </div>
 
 <div class="card">
-  <div class="card-header"><i class="bi bi-clock-history me-2"></i>Recent Trip History</div>
+  <div class="card-header"><i class="bi bi-clock-history me-2 text-primary"></i>Recent Trip History</div>
   <div class="table-responsive">
-    <table class="table table-sm align-middle mb-0">
+    <table class="table table-hover table-sm align-middle mb-0 small">
       <thead><tr><th>Trip ID</th><th>Vehicle</th><th>Route</th><th>Distance</th><th>Status</th><th></th></tr></thead>
       <tbody>
         {% for t in trip_history %}
         <tr>
-          <td class="fw-semibold">{{ t.trip_id }}</td>
-          <td>{{ t.vehicle.registration_number }}</td>
-          <td>{{ t.starting_location }} -> {{ t.destination }}</td>
-          <td>{{ t.total_distance }} KM</td>
+          <td class="fw-semibold font-mono">{{ t.trip_id }}</td>
+          <td class="font-mono">{{ t.vehicle.registration_number }}</td>
+          <td>{{ t.starting_location }} &rarr; {{ t.destination }}</td>
+          <td class="font-mono">{{ t.total_distance }} KM</td>
           <td><span class="badge bg-secondary-subtle text-dark">{{ t.get_status_display }}</span></td>
           <td class="text-end"><a href="{% url 'dashboard:driver_trip_detail' t.pk %}" class="btn btn-outline-secondary btn-sm">View</a></td>
         </tr>

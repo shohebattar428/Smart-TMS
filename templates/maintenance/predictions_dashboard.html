@@ -1,29 +1,29 @@
 {% extends 'base.html' %}
 {% block title %}Smart Maintenance Predictions{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="tms-page-header">
   <div>
-    <h4 class="fw-bold mb-0"><i class="bi bi-shield-check me-2 text-primary"></i>Rule-Based Maintenance Prediction</h4>
+    <h4 class="tms-page-title"><i class="bi bi-shield-check text-primary"></i>Rule-Based Maintenance Prediction</h4>
     <p class="text-muted small mb-0">Automated interval &amp; document expiry rules across odometer readings and service history (deterministic rule engine).</p>
   </div>
-  <div class="d-flex gap-2">
+  <div class="d-flex flex-wrap gap-2">
     {% if user.effective_role in 'super_admin,admin,transport_manager' %}
     <form method="post" action="{% url 'maintenance:run_prediction_check' %}">
       {% csrf_token %}
-      <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat"></i> Run Reminder Check</button>
+      <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Run Reminder Check</button>
     </form>
     {% endif %}
-    <a href="{% url 'maintenance:create' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-plus-lg"></i> Log Service</a>
+    <a href="{% url 'maintenance:create' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Log Service</a>
     <a href="{% url 'maintenance:list' %}" class="btn btn-outline-secondary btn-sm">Service History</a>
   </div>
 </div>
 
 <!-- Alert Category KPIs -->
-<div class="row g-3 mb-4">
-  <div class="col-6 col-md-3"><div class="kpi-card kpi-danger"><div class="kpi-label">Overdue</div><div class="kpi-value text-danger">{{ overdue_count }}</div></div></div>
-  <div class="col-6 col-md-3"><div class="kpi-card kpi-danger"><div class="kpi-label">Due Today</div><div class="kpi-value text-danger">{{ due_today_count }}</div></div></div>
-  <div class="col-6 col-md-3"><div class="kpi-card kpi-warning"><div class="kpi-label">Due Soon</div><div class="kpi-value text-warning-emphasis">{{ due_soon_count }}</div></div></div>
-  <div class="col-6 col-md-3"><div class="kpi-card kpi-info"><div class="kpi-label">Upcoming</div><div class="kpi-value text-info-emphasis">{{ upcoming_count }}</div></div></div>
+<div class="row g-3 mb-4 tms-stagger">
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-danger"><div class="kpi-label">Overdue</div><div class="kpi-value text-danger" data-countup="true">{{ overdue_count }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-danger"><div class="kpi-label">Due Today</div><div class="kpi-value text-danger" data-countup="true">{{ due_today_count }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-warning"><div class="kpi-label">Due Soon</div><div class="kpi-value text-warning-emphasis" data-countup="true">{{ due_soon_count }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-info"><div class="kpi-label">Upcoming</div><div class="kpi-value text-info-emphasis" data-countup="true">{{ upcoming_count }}</div></div></div>
 </div>
 
 <!-- Filters -->
@@ -72,16 +72,16 @@
       <tbody>
         {% for a in display_alerts %}
         <tr>
-          <td><a href="{% url 'vehicles:detail' a.vehicle.pk %}" class="fw-bold text-decoration-none">{{ a.vehicle.registration_number }}</a><div class="text-muted">{{ a.vehicle.name }}</div></td>
+          <td><a href="{% url 'vehicles:detail' a.vehicle.pk %}" class="fw-bold text-decoration-none font-mono">{{ a.vehicle.registration_number }}</a><div class="text-muted">{{ a.vehicle.name }}</div></td>
           <td><strong>{{ a.rule_name }}</strong><div class="text-muted">{{ a.category }}</div></td>
           <td><span class="badge {{ a.badge_class }}">{{ a.level_label }}</span></td>
-          <td>{% if a.last_service_date %}{{ a.last_service_date }} ({{ a.last_service_odo }} km){% else %}-{% endif %}</td>
-          <td>{{ a.current_odo }} km</td>
-          <td>
+          <td class="font-mono">{% if a.last_service_date %}{{ a.last_service_date }} ({{ a.last_service_odo }} km){% else %}-{% endif %}</td>
+          <td class="font-mono">{{ a.current_odo }} km</td>
+          <td class="font-mono">
             {% if a.next_due_date %}<div>Date: {{ a.next_due_date }}</div>{% endif %}
             {% if a.next_due_km %}<div>Odo: {{ a.next_due_km }} km</div>{% endif %}
           </td>
-          <td>
+          <td class="font-mono">
             {% if a.days_left is not None %}<div>{{ a.days_left }} day(s)</div>{% endif %}
             {% if a.km_left is not None %}<div>{{ a.km_left }} km</div>{% endif %}
           </td>
@@ -103,7 +103,7 @@
           <thead><tr><th>Vehicle</th><th>Service Count</th><th>Recent Cost</th></tr></thead>
           <tbody>
             {% for v in repeated_issues %}
-              <tr><td><a href="{% url 'vehicles:detail' v.pk %}" class="fw-semibold">{{ v.registration_number }}</a></td><td><span class="badge bg-danger">{{ v.recent_issues }}</span></td><td class="text-danger fw-semibold">Rs.{{ v.recent_cost|floatformat:2 }}</td></tr>
+              <tr><td><a href="{% url 'vehicles:detail' v.pk %}" class="fw-semibold font-mono text-decoration-none">{{ v.registration_number }}</a></td><td><span class="badge bg-danger">{{ v.recent_issues }}</span></td><td class="text-danger fw-semibold font-mono">Rs.{{ v.recent_cost|floatformat:2 }}</td></tr>
             {% empty %}
               <tr><td colspan="3" class="text-center text-muted py-3">No vehicles with &ge;3 issues in the last 90 days.</td></tr>
             {% endfor %}
@@ -120,7 +120,7 @@
           <thead><tr><th>Vehicle</th><th>Total Maintenance Cost</th></tr></thead>
           <tbody>
             {% for v in cost_by_vehicle %}
-              <tr><td><a href="{% url 'vehicles:detail' v.pk %}" class="fw-semibold">{{ v.registration_number }} — {{ v.name }}</a></td><td class="text-danger fw-bold">Rs.{{ v.total_maint_cost|floatformat:2 }}</td></tr>
+              <tr><td><a href="{% url 'vehicles:detail' v.pk %}" class="fw-semibold font-mono text-decoration-none">{{ v.registration_number }} — {{ v.name }}</a></td><td class="text-danger fw-bold font-mono">Rs.{{ v.total_maint_cost|floatformat:2 }}</td></tr>
             {% empty %}
               <tr><td colspan="2" class="text-center text-muted py-3">No maintenance expenses logged yet.</td></tr>
             {% endfor %}

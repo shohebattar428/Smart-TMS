@@ -1,33 +1,33 @@
 {% extends 'base.html' %}
 {% block title %}My Salary & Payments{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="fw-bold mb-0"><i class="bi bi-wallet2 me-2 text-primary"></i>Salary & Payment History</h4>
+<div class="tms-page-header">
+  <h4 class="tms-page-title"><i class="bi bi-wallet2 text-primary"></i>Salary &amp; Payment History</h4>
   <a href="{% url 'dashboard:driver_portal' %}" class="btn btn-outline-secondary btn-sm">Back to Portal</a>
 </div>
 
 {% if driver %}
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4 tms-stagger">
   <div class="col-md-4"><div class="kpi-card"><div class="kpi-label">Salary Type</div><div class="kpi-value fs-5">{{ driver.get_salary_type_display }}</div></div></div>
-  <div class="col-md-4"><div class="kpi-card kpi-info"><div class="kpi-label">Base Rate</div><div class="kpi-value">Rs.{{ driver.base_salary }}</div></div></div>
-  <div class="col-md-4"><div class="kpi-card kpi-warning"><div class="kpi-label">Advance Balance</div><div class="kpi-value">Rs.{{ driver.advance_balance }}</div></div></div>
+  <div class="col-md-4"><div class="kpi-card kpi-info"><div class="kpi-label">Base Rate</div><div class="kpi-value" data-countup="true">Rs.{{ driver.base_salary }}</div></div></div>
+  <div class="col-md-4"><div class="kpi-card kpi-warning"><div class="kpi-label">Advance Balance</div><div class="kpi-value" data-countup="true">Rs.{{ driver.advance_balance }}</div></div></div>
 </div>
 
 <div class="card mb-4">
   <div class="card-header">Monthly Salary Statements</div>
   <div class="table-responsive">
-    <table class="table table-sm align-middle mb-0">
+    <table class="table table-hover table-sm align-middle mb-0 small">
       <thead><tr><th>Month</th><th>Present Days</th><th>Trips</th><th>Gross</th><th>Deductions</th><th>Net Payable</th><th>Paid</th><th>Status</th></tr></thead>
       <tbody>
         {% for s in salary_records %}
         <tr>
-          <td class="fw-semibold">{{ s.month|stringformat:"02d" }}/{{ s.year }}</td>
+          <td class="fw-semibold font-mono">{{ s.month|stringformat:"02d" }}/{{ s.year }}</td>
           <td>{{ s.present_days }}</td>
           <td>{{ s.trips_completed }}</td>
-          <td>Rs.{{ s.gross_salary }}</td>
-          <td>Rs.{{ s.total_deductions }}</td>
-          <td class="fw-bold">Rs.{{ s.net_payable }}</td>
-          <td class="text-success">Rs.{{ s.paid_amount }}</td>
+          <td class="font-mono">Rs.{{ s.gross_salary }}</td>
+          <td class="font-mono">Rs.{{ s.total_deductions }}</td>
+          <td class="fw-bold font-mono">Rs.{{ s.net_payable }}</td>
+          <td class="text-success font-mono">Rs.{{ s.paid_amount }}</td>
           <td><span class="badge bg-primary-subtle text-primary">{{ s.get_status_display }}</span></td>
         </tr>
         {% empty %}
@@ -41,16 +41,16 @@
 <div class="card">
   <div class="card-header">Payment Transactions</div>
   <div class="table-responsive">
-    <table class="table table-sm align-middle mb-0">
+    <table class="table table-hover table-sm align-middle mb-0 small">
       <thead><tr><th>Receipt</th><th>Date</th><th>Category</th><th>Method</th><th>Amount</th></tr></thead>
       <tbody>
         {% for p in payments %}
         <tr>
-          <td class="fw-semibold">{{ p.receipt_number }}</td>
+          <td class="fw-semibold font-mono">{{ p.receipt_number }}</td>
           <td>{{ p.payment_date }}</td>
           <td>{{ p.get_payment_category_display }}</td>
           <td>{{ p.get_payment_method_display }}</td>
-          <td class="fw-bold text-success">Rs.{{ p.amount }}</td>
+          <td class="fw-bold text-success font-mono">Rs.{{ p.amount }}</td>
         </tr>
         {% empty %}
         <tr><td colspan="5" class="text-center py-3 text-muted">No payments recorded yet.</td></tr>

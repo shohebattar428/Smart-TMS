@@ -1,94 +1,130 @@
 {% extends 'base.html' %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <div>
-    <h4 class="fw-bold mb-0">{{ user.get_effective_role_display }} Dashboard</h4>
-    <p class="text-muted small mb-0">Real-time fleet, booking, trip, and financial overview</p>
-  </div>
-  <div class="d-flex gap-2">
-    {% if user.effective_role != 'accountant' %}
-      <a href="{% url 'bookings:create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> New Booking</a>
-      <a href="{% url 'trips:create' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-signpost-split"></i> New Trip</a>
-    {% endif %}
-    <a href="{% url 'reports:index' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-bar-chart-line"></i> Reports</a>
+<div class="tms-hero-banner">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+      <div class="d-inline-flex align-items-center gap-2 small fw-semibold text-info-emphasis mb-1">
+        <span class="tms-live-dot"></span> Operations Telemetry Online
+      </div>
+      <h4 class="fw-bold mb-1" style="letter-spacing: -0.025em;">{{ user.get_effective_role_display }} Command Dashboard</h4>
+      <p class="text-muted small mb-0">Real-time fleet capacity, active bookings, trip execution, and financial health</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      {% if user.effective_role != 'accountant' %}
+        <a href="{% url 'bookings:create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>New Booking</a>
+        <a href="{% url 'trips:create' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-signpost-split me-1"></i>New Trip</a>
+      {% endif %}
+      <a href="{% url 'reports:analytics' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-pie-chart me-1"></i>BI Analytics</a>
+      <a href="{% url 'reports:index' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-bar-chart-line me-1"></i>Reports</a>
+    </div>
   </div>
 </div>
 
 <!-- Fleet & Operations KPIs -->
-<div class="row g-3 mb-3">
-  <div class="col-6 col-md-3 col-xl-2">
+<div class="row g-3 mb-3 tms-stagger">
+  <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card">
-      <div class="kpi-label">Total Vehicles</div>
-      <div class="kpi-value">{{ total_vehicles }}</div>
-      <div class="small text-muted">{{ available_vehicles }} available</div>
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="kpi-label">Total Vehicles</div>
+        <span class="kpi-icon-badge"><i class="bi bi-truck"></i></span>
+      </div>
+      <div class="kpi-value" data-countup="true">{{ total_vehicles }}</div>
+      <div class="small text-muted mt-1">{{ available_vehicles }} available</div>
     </div>
   </div>
-  <div class="col-6 col-md-3 col-xl-2">
+  <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card kpi-info">
-      <div class="kpi-label">On Trip</div>
-      <div class="kpi-value">{{ vehicles_on_trip }}</div>
-      <div class="small text-muted">{{ vehicles_maintenance }} maintenance</div>
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="kpi-label">On Trip</div>
+        <span class="kpi-icon-badge"><i class="bi bi-geo-alt"></i></span>
+      </div>
+      <div class="kpi-value" data-countup="true">{{ vehicles_on_trip }}</div>
+      <div class="small text-muted mt-1">{{ vehicles_maintenance }} maintenance</div>
     </div>
   </div>
-  <div class="col-6 col-md-3 col-xl-2">
+  <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card">
-      <div class="kpi-label">Drivers / Clients</div>
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="kpi-label">Drivers / Clients</div>
+        <span class="kpi-icon-badge"><i class="bi bi-people"></i></span>
+      </div>
       <div class="kpi-value">{{ total_drivers }} / {{ total_customers }}</div>
-      <div class="small text-muted">Active roster</div>
+      <div class="small text-muted mt-1">Active roster</div>
     </div>
   </div>
-  <div class="col-6 col-md-3 col-xl-2">
+  <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card kpi-warning">
-      <div class="kpi-label">Bookings</div>
-      <div class="kpi-value">{{ total_bookings }}</div>
-      <div class="small text-muted">{{ pending_bookings }} pending</div>
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="kpi-label">Bookings</div>
+        <span class="kpi-icon-badge"><i class="bi bi-journal-text"></i></span>
+      </div>
+      <div class="kpi-value" data-countup="true">{{ total_bookings }}</div>
+      <div class="small text-muted mt-1">{{ pending_bookings }} pending</div>
     </div>
   </div>
-  <div class="col-6 col-md-3 col-xl-2">
+  <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card kpi-info">
-      <div class="kpi-label">Active Trips</div>
-      <div class="kpi-value">{{ active_trips }}</div>
-      <div class="small text-muted">{{ completed_trips }} completed</div>
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="kpi-label">Active Trips</div>
+        <span class="kpi-icon-badge"><i class="bi bi-signpost-split"></i></span>
+      </div>
+      <div class="kpi-value" data-countup="true">{{ active_trips }}</div>
+      <div class="small text-muted mt-1">{{ completed_trips }} completed</div>
     </div>
   </div>
-  <div class="col-6 col-md-3 col-xl-2">
+  <div class="col-6 col-md-4 col-xl-2">
     <div class="kpi-card kpi-warning">
-      <div class="kpi-label">Pending Deliveries</div>
-      <div class="kpi-value">{{ pending_deliveries }}</div>
-      <div class="small text-muted">In pipeline</div>
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="kpi-label">Pending Deliveries</div>
+        <span class="kpi-icon-badge"><i class="bi bi-box-seam"></i></span>
+      </div>
+      <div class="kpi-value" data-countup="true">{{ pending_deliveries }}</div>
+      <div class="small text-muted mt-1">In pipeline</div>
     </div>
   </div>
 </div>
 
 <!-- Financial KPIs -->
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4 tms-stagger">
   <div class="col-sm-6 col-xl-3">
     <div class="kpi-card kpi-success">
-      <div class="kpi-label">Total Revenue (Invoiced)</div>
-      <div class="kpi-value text-success">Rs.{{ total_revenue|floatformat:2 }}</div>
-      <div class="small text-muted">Collected: Rs.{{ total_collected|floatformat:2 }}</div>
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="kpi-label">Total Revenue (Invoiced)</div>
+        <span class="kpi-icon-badge"><i class="bi bi-graph-up-arrow"></i></span>
+      </div>
+      <div class="kpi-value text-success" data-countup="true">Rs.{{ total_revenue|floatformat:2 }}</div>
+      <div class="small text-muted mt-1">Collected: Rs.{{ total_collected|floatformat:2 }}</div>
     </div>
   </div>
   <div class="col-sm-6 col-xl-3">
     <div class="kpi-card kpi-danger">
-      <div class="kpi-label">Total Expenses</div>
-      <div class="kpi-value text-danger">Rs.{{ total_expenses|floatformat:2 }}</div>
-      <div class="small text-muted">Fuel, toll, maintenance & ops</div>
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="kpi-label">Total Expenses</div>
+        <span class="kpi-icon-badge"><i class="bi bi-fuel-pump"></i></span>
+      </div>
+      <div class="kpi-value text-danger" data-countup="true">Rs.{{ total_expenses|floatformat:2 }}</div>
+      <div class="small text-muted mt-1">Fuel, toll, maintenance &amp; ops</div>
     </div>
   </div>
   <div class="col-sm-6 col-xl-3">
     <div class="kpi-card {% if net_profit >= 0 %}kpi-success{% else %}kpi-danger{% endif %}">
-      <div class="kpi-label">Net Profit</div>
-      <div class="kpi-value {% if net_profit >= 0 %}text-primary{% else %}text-danger{% endif %}">Rs.{{ net_profit|floatformat:2 }}</div>
-      <div class="small text-muted">Revenue minus expenses</div>
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="kpi-label">Net Profit</div>
+        <span class="kpi-icon-badge"><i class="bi bi-wallet2"></i></span>
+      </div>
+      <div class="kpi-value {% if net_profit >= 0 %}text-primary{% else %}text-danger{% endif %}" data-countup="true">Rs.{{ net_profit|floatformat:2 }}</div>
+      <div class="small text-muted mt-1">Revenue minus expenses</div>
     </div>
   </div>
   <div class="col-sm-6 col-xl-3">
     <div class="kpi-card kpi-warning">
-      <div class="kpi-label">Pending Receivables</div>
-      <div class="kpi-value text-warning-emphasis">Rs.{{ pending_receivables|floatformat:2 }}</div>
-      <div class="small text-muted">Unpaid customer invoices</div>
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="kpi-label">Pending Receivables</div>
+        <span class="kpi-icon-badge"><i class="bi bi-hourglass-split"></i></span>
+      </div>
+      <div class="kpi-value text-warning-emphasis" data-countup="true">Rs.{{ pending_receivables|floatformat:2 }}</div>
+      <div class="small text-muted mt-1">Unpaid customer invoices</div>
     </div>
   </div>
 </div>
@@ -98,7 +134,8 @@
   <div class="col-lg-8">
     <div class="card h-100">
       <div class="card-header d-flex justify-content-between align-items-center">
-        <span><i class="bi bi-bar-chart-fill me-2 text-primary"></i>Monthly Income, Expense & Profit (Last 6 Months)</span>
+        <span><i class="bi bi-bar-chart-fill me-2 text-primary"></i>Monthly Income, Expense &amp; Profit (Last 6 Months)</span>
+        <span class="badge bg-info-subtle text-info-emphasis">Live Ledger</span>
       </div>
       <div class="card-body">
         <canvas id="incomeExpenseChart" height="110"></canvas>
@@ -109,7 +146,7 @@
     <div class="card h-100">
       <div class="card-header"><i class="bi bi-pie-chart-fill me-2 text-primary"></i>Expense Breakdown</div>
       <div class="card-body d-flex align-items-center justify-content-center">
-        <div style="position: relative; width: 100%; max-width: 300px; height: 240px;">
+        <div style="position: relative; width: 100%; max-width: 300px; height: 245px;">
           <canvas id="expenseCategoryChart"></canvas>
         </div>
       </div>
@@ -120,7 +157,7 @@
 <!-- Vehicle-Wise Summary -->
 <div class="card mb-4">
   <div class="card-header d-flex justify-content-between align-items-center">
-    <span><i class="bi bi-truck me-2 text-primary"></i>Vehicle-Wise Trip, Income, Expense & Net Profit</span>
+    <span><i class="bi bi-truck me-2 text-primary"></i>Vehicle-Wise Trip, Income, Expense &amp; Net Profit</span>
     <a href="{% url 'vehicles:list' %}" class="btn btn-outline-primary btn-sm">All Vehicles</a>
   </div>
   <div class="table-responsive">
@@ -140,15 +177,15 @@
         {% for row in vehicle_summary %}
         <tr>
           <td>
-            <a href="{% url 'vehicles:detail' row.vehicle.pk %}" class="fw-semibold text-decoration-none">{{ row.vehicle.registration_number }}</a>
+            <a href="{% url 'vehicles:detail' row.vehicle.pk %}" class="fw-semibold text-decoration-none font-mono">{{ row.vehicle.registration_number }}</a>
             <div class="text-muted">{{ row.vehicle.name }}</div>
           </td>
           <td><span class="badge bg-secondary-subtle text-dark">{{ row.vehicle.get_status_display }}</span></td>
-          <td>{{ row.trips }}</td>
-          <td class="text-success fw-semibold">Rs.{{ row.income|floatformat:2 }}</td>
-          <td class="text-danger">Rs.{{ row.expense|floatformat:2 }}</td>
-          <td class="text-warning-emphasis">Rs.{{ row.pending|floatformat:2 }}</td>
-          <td class="fw-bold {% if row.profit >= 0 %}text-primary{% else %}text-danger{% endif %}">Rs.{{ row.profit|floatformat:2 }}</td>
+          <td class="font-mono">{{ row.trips }}</td>
+          <td class="text-success fw-semibold font-mono">Rs.{{ row.income|floatformat:2 }}</td>
+          <td class="text-danger font-mono">Rs.{{ row.expense|floatformat:2 }}</td>
+          <td class="text-warning-emphasis font-mono">Rs.{{ row.pending|floatformat:2 }}</td>
+          <td class="fw-bold font-mono {% if row.profit >= 0 %}text-primary{% else %}text-danger{% endif %}">Rs.{{ row.profit|floatformat:2 }}</td>
         </tr>
         {% empty %}
         <tr><td colspan="7" class="text-center py-3 text-muted">No vehicles added yet.</td></tr>
@@ -167,14 +204,14 @@
         <a href="{% url 'bookings:list' %}" class="small text-decoration-none">View all</a>
       </div>
       <div class="table-responsive">
-        <table class="table table-sm align-middle mb-0 small">
+        <table class="table table-hover table-sm align-middle mb-0 small">
           <thead><tr><th>ID</th><th>Customer</th><th>Route</th><th>Status</th></tr></thead>
           <tbody>
             {% for b in recent_bookings %}
             <tr>
-              <td><a href="{% url 'bookings:detail' b.pk %}" class="fw-semibold">{{ b.booking_id }}</a></td>
+              <td><a href="{% url 'bookings:detail' b.pk %}" class="fw-semibold font-mono text-decoration-none">{{ b.booking_id }}</a></td>
               <td>{{ b.customer.name }}</td>
-              <td>{{ b.pickup_address|truncatechars:18 }} -> {{ b.delivery_address|truncatechars:18 }}</td>
+              <td>{{ b.pickup_address|truncatechars:18 }} &rarr; {{ b.delivery_address|truncatechars:18 }}</td>
               <td><span class="badge bg-primary-subtle text-primary">{{ b.get_status_display }}</span></td>
             </tr>
             {% empty %}
@@ -193,13 +230,13 @@
         <a href="{% url 'trips:list' %}" class="small text-decoration-none">View all</a>
       </div>
       <div class="table-responsive">
-        <table class="table table-sm align-middle mb-0 small">
+        <table class="table table-hover table-sm align-middle mb-0 small">
           <thead><tr><th>Trip ID</th><th>Vehicle</th><th>Driver</th><th>Status</th></tr></thead>
           <tbody>
             {% for t in recent_trips %}
             <tr>
-              <td><a href="{% url 'trips:detail' t.pk %}" class="fw-semibold">{{ t.trip_id }}</a></td>
-              <td>{{ t.vehicle.registration_number }}</td>
+              <td><a href="{% url 'trips:detail' t.pk %}" class="fw-semibold font-mono text-decoration-none">{{ t.trip_id }}</a></td>
+              <td class="font-mono">{{ t.vehicle.registration_number }}</td>
               <td>{{ t.driver.full_name }}</td>
               <td><span class="badge bg-info-subtle text-info-emphasis">{{ t.get_status_display }}</span></td>
             </tr>
@@ -219,10 +256,10 @@
         {% for inv in pending_invoices %}
         <li class="list-group-item d-flex justify-content-between align-items-center">
           <div>
-            <a href="{% url 'finance:invoice_detail' inv.pk %}" class="fw-semibold text-decoration-none">{{ inv.invoice_number }}</a>
+            <a href="{% url 'finance:invoice_detail' inv.pk %}" class="fw-semibold text-decoration-none font-mono">{{ inv.invoice_number }}</a>
             <div class="text-muted">{{ inv.customer.name }}</div>
           </div>
-          <span class="fw-bold text-danger">Rs.{{ inv.pending_amount|floatformat:2 }}</span>
+          <span class="fw-bold text-danger font-mono">Rs.{{ inv.pending_amount|floatformat:2 }}</span>
         </li>
         {% empty %}
         <li class="list-group-item text-muted text-center py-3">No pending payments.</li>
@@ -233,7 +270,7 @@
 
   <div class="col-lg-4">
     <div class="card h-100">
-      <div class="card-header"><i class="bi bi-shield-exclamation me-2 text-danger"></i>Document & Licence Expiries (30 Days)</div>
+      <div class="card-header"><i class="bi bi-shield-exclamation me-2 text-danger"></i>Document &amp; Licence Expiries (30 Days)</div>
       <ul class="list-group list-group-flush small">
         {% for a in doc_alerts %}
         <li class="list-group-item d-flex justify-content-between align-items-center">
@@ -257,7 +294,7 @@
         {% for m in maint_reminders %}
         <li class="list-group-item d-flex justify-content-between align-items-center">
           <div>
-            <span class="fw-semibold">{{ m.vehicle.registration_number }}</span>
+            <span class="fw-semibold font-mono">{{ m.vehicle.registration_number }}</span>
             <div class="text-muted">{{ m.get_maintenance_type_display }}</div>
           </div>
           <span class="badge bg-info-subtle text-info-emphasis">{{ m.next_service_date }}</span>
@@ -278,37 +315,66 @@
   const incomeData = {{ monthly_income_json|safe }};
   const expenseData = {{ monthly_expense_json|safe }};
   const profitData = {{ monthly_profit_json|safe }};
+  const C = window.SmartTMSCharts;
 
   const ctx1 = document.getElementById('incomeExpenseChart');
-  if (ctx1) {
-    new Chart(ctx1, {
+  if (ctx1 && C) {
+    C.createChart(ctx1, {
       type: 'bar',
       data: {
         labels: labels,
         datasets: [
-          { label: 'Income (Rs.)', data: incomeData, backgroundColor: '#16a34a' },
-          { label: 'Expenses (Rs.)', data: expenseData, backgroundColor: '#dc2626' },
-          { label: 'Net Profit (Rs.)', data: profitData, type: 'line', borderColor: '#0d3b66', tension: 0.3, fill: false }
+          {
+            label: 'Income (Rs.)',
+            data: incomeData,
+            backgroundColor: C.createGradient(ctx1, 'rgba(16, 185, 129, 0.85)', 'rgba(16, 185, 129, 0.2)'),
+            borderColor: '#10b981',
+            borderWidth: 1,
+            borderRadius: 6
+          },
+          {
+            label: 'Expenses (Rs.)',
+            data: expenseData,
+            backgroundColor: C.createGradient(ctx1, 'rgba(244, 63, 94, 0.85)', 'rgba(244, 63, 94, 0.2)'),
+            borderColor: '#f43f5e',
+            borderWidth: 1,
+            borderRadius: 6
+          },
+          {
+            label: 'Net Profit (Rs.)',
+            data: profitData,
+            type: 'line',
+            borderColor: '#2dd4bf',
+            backgroundColor: 'rgba(45, 212, 191, 0.15)',
+            pointBackgroundColor: '#2dd4bf',
+            borderWidth: 2.5,
+            tension: 0.35,
+            fill: false
+          }
         ]
-      },
-      options: { responsive: true, scales: { y: { beginAtZero: true } } }
+      }
     });
   }
 
   const catLabels = {{ exp_cat_labels_json|safe }};
   const catValues = {{ exp_cat_values_json|safe }};
   const ctx2 = document.getElementById('expenseCategoryChart');
-  if (ctx2 && catLabels.length) {
-    new Chart(ctx2, {
+  if (ctx2 && C && catLabels.length) {
+    C.createChart(ctx2, {
       type: 'doughnut',
       data: {
         labels: catLabels,
         datasets: [{
           data: catValues,
-          backgroundColor: ['#0d3b66', '#1d4ed8', '#0284c7', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#64748b']
+          borderWidth: 0,
+          backgroundColor: ['#14b8a6', '#38bdf8', '#818cf8', '#10b981', '#f59e0b', '#f43f5e', '#a78bfa', '#64748b']
         }]
       },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+      options: {
+        maintainAspectRatio: false,
+        cutout: '68%',
+        plugins: { legend: { position: 'bottom' } }
+      }
     });
   }
 })();

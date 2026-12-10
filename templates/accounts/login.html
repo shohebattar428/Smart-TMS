@@ -1,39 +1,117 @@
 {% extends 'base_auth.html' %}
 {% block title %}Sign In | Smart-TMS{% endblock %}
+{% block auth_col_class %}col-12 col-xl-10{% endblock %}
 {% block content %}
-<div class="card shadow-lg border-0">
-  <div class="card-body p-4 p-md-5">
-    <div class="text-center mb-4">
-      <div class="d-inline-flex align-items-center justify-content-center bg-primary-subtle text-primary rounded-circle mb-2" style="width: 56px; height: 56px;">
-        <i class="bi bi-truck-front-fill fs-3"></i>
-      </div>
-      <h4 class="fw-bold mb-1">Smart-TMS</h4>
-      <p class="text-muted small mb-0">Transport Management System — Sign In</p>
-    </div>
+<div class="row g-4 align-items-stretch">
+  <div class="col-lg-6 d-none d-lg-flex">
+    <div class="tms-auth-showcase w-100 d-flex flex-column justify-content-between">
+      <div>
+        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle mb-3 px-3 py-2">
+          <span class="tms-live-dot me-2"></span>Enterprise Fleet Telemetry &amp; ERP
+        </span>
+        <h2 class="fw-bold mb-3" style="letter-spacing: -0.03em; line-height: 1.2;">
+          Next-Generation Logistics Command Center
+        </h2>
+        <p class="small mb-4" style="color: #94a3b8; line-height: 1.65;">
+          Orchestrate multi-branch fleet dispatch, live OpenStreetMap GPS tracking, GST invoicing, trip profitability, rule-based service predictions, and AI business intelligence from one unified workspace.
+        </p>
 
-    <form method="post" data-loading="true">
-      {% csrf_token %}
-      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-      <div class="mb-3">
-        <label class="form-label fw-semibold">Username</label>
-        <input type="text" name="username" class="form-control" required autofocus placeholder="Enter username">
-      </div>
-      <div class="mb-3">
-        <div class="d-flex justify-content-between">
-          <label class="form-label fw-semibold">Password</label>
-          <a href="{% url 'accounts:password_reset' %}" class="small text-decoration-none">Forgot password?</a>
+        <div class="row g-2 mb-4">
+          <div class="col-6">
+            <div class="p-3 rounded-3" style="background: rgba(255,255,255,0.04); border: 1px solid rgba(148,163,184,0.14);">
+              <i class="bi bi-geo-alt-fill text-info fs-5 d-block mb-1"></i>
+              <div class="fw-semibold small">Live Fleet Map</div>
+              <div style="font-size: 0.74rem; color: #94a3b8;">Real-time &amp; QR tracking</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="p-3 rounded-3" style="background: rgba(255,255,255,0.04); border: 1px solid rgba(148,163,184,0.14);">
+              <i class="bi bi-graph-up-arrow text-success fs-5 d-block mb-1"></i>
+              <div class="fw-semibold small">Trip P&amp;L &amp; BI</div>
+              <div style="font-size: 0.74rem; color: #94a3b8;">Zero double-counting</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="p-3 rounded-3" style="background: rgba(255,255,255,0.04); border: 1px solid rgba(148,163,184,0.14);">
+              <i class="bi bi-shield-check text-warning fs-5 d-block mb-1"></i>
+              <div class="fw-semibold small">Smart Maintenance</div>
+              <div style="font-size: 0.74rem; color: #94a3b8;">Odometer &amp; expiry radar</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="p-3 rounded-3" style="background: rgba(255,255,255,0.04); border: 1px solid rgba(148,163,184,0.14);">
+              <i class="bi bi-robot text-info fs-5 d-block mb-1"></i>
+              <div class="fw-semibold small">AI Business Copilot</div>
+              <div style="font-size: 0.74rem; color: #94a3b8;">Instant fleet insights</div>
+            </div>
+          </div>
         </div>
-        <input type="password" name="password" class="form-control" required placeholder="Enter password">
       </div>
-      <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
-        <i class="bi bi-box-arrow-in-right me-1"></i> Sign In
-      </button>
-    </form>
 
-    <hr class="my-4">
-    <div class="text-center small">
-      New customer? <a href="{% url 'accounts:register' %}" class="fw-semibold text-decoration-none">Create Customer Account</a>
+      <div class="p-3 rounded-3" style="background: rgba(20,184,166,0.08); border: 1px solid rgba(45,212,191,0.22);">
+        <div class="small fw-semibold mb-2"><i class="bi bi-qr-code-scan me-1 text-info"></i>Public Shipment Lookup</div>
+        <form id="quickTrackForm" class="d-flex gap-2">
+          <input type="text" id="quickTrackToken" class="form-control form-control-sm" placeholder="Enter tracking token...">
+          <button type="submit" class="btn btn-outline-primary btn-sm text-nowrap">Track</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6 d-flex align-items-center">
+    <div class="card tms-auth-card w-100">
+      <div class="card-body p-4 p-md-5">
+        <div class="mb-4">
+          <div class="d-inline-flex align-items-center justify-content-center tms-brand-emblem mb-3" style="width: 48px; height: 48px; border-radius: 14px;">
+            <i class="bi bi-truck-front-fill fs-4"></i>
+          </div>
+          <h4 class="fw-bold mb-1" style="letter-spacing: -0.02em;">Welcome back</h4>
+          <p class="text-muted small mb-0">Sign in to access your Smart-TMS workspace</p>
+        </div>
+
+        <form method="post" data-loading="true">
+          {% csrf_token %}
+          {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Username</label>
+            <div class="input-group">
+              <span class="input-group-text bg-transparent"><i class="bi bi-person"></i></span>
+              <input type="text" name="username" class="form-control" required autofocus placeholder="Enter username">
+            </div>
+          </div>
+          <div class="mb-3">
+            <div class="d-flex justify-content-between align-items-center">
+              <label class="form-label small fw-semibold">Password</label>
+              <a href="{% url 'accounts:password_reset' %}" class="small text-decoration-none">Forgot password?</a>
+            </div>
+            <div class="input-group">
+              <span class="input-group-text bg-transparent"><i class="bi bi-lock"></i></span>
+              <input type="password" id="loginPassword" name="password" class="form-control" required placeholder="Enter password">
+              <button type="button" class="btn btn-outline-secondary js-toggle-password" data-target="loginPassword" aria-label="Toggle password visibility">
+                <i class="bi bi-eye"></i>
+              </button>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold mt-1">
+            <i class="bi bi-box-arrow-in-right me-1"></i> Sign In to Workspace
+          </button>
+        </form>
+
+        <hr class="my-4">
+        <div class="text-center small text-muted">
+          New customer? <a href="{% url 'accounts:register' %}" class="fw-semibold text-decoration-none">Create Customer Account</a>
+        </div>
+      </div>
     </div>
   </div>
 </div>
+{% endblock %}
+{% block extra_js %}
+<script>
+document.getElementById('quickTrackForm')?.addEventListener('submit', function(e) {
+  e.preventDefault();
+  const tok = (document.getElementById('quickTrackToken')?.value || '').trim();
+  if (tok) window.location.href = '/bookings/track/' + encodeURIComponent(tok) + '/';
+});
+</script>
 {% endblock %}

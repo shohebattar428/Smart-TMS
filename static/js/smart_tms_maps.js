@@ -76,6 +76,15 @@
       }
     );
 
+    const cartoDark = createReferrerAwareTileLayer(
+      'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+      {
+        maxZoom: 19,
+        subdomains: 'abcd',
+        attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+      }
+    );
+
     let switchedToFallback = false;
     let errorCount = 0;
     let fallbackErrorCount = 0;
@@ -107,6 +116,7 @@
       {
         'OpenStreetMap': osmLayer,
         'CARTO Voyager': cartoFallback,
+        'CARTO Dark Matter': cartoDark,
       },
       null,
       { position: 'topright' }

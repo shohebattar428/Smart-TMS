@@ -1,5 +1,7 @@
 <div class="text-center py-5 text-muted">
-  <i class="bi bi-inbox fs-1 d-block mb-2"></i>
-  <h6 class="fw-semibold mb-1">{{ title|default:"No records found" }}</h6>
+  <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3" style="width: 56px; height: 56px; background: rgba(56, 189, 248, 0.1); border: 1px solid var(--tms-border);">
+    <i class="bi bi-inbox fs-4 text-info"></i>
+  </div>
+  <h6 class="fw-semibold mb-1" style="color: var(--tms-text);">{{ title|default:"No records found" }}</h6>
   <p class="small mb-0">{{ subtitle|default:"Try adjusting your filters or create a new record." }}</p>
 </div>

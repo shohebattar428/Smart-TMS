@@ -1,20 +1,20 @@
 {% extends 'base.html' %}
 {% block title %}Business Intelligence & Analytics{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="tms-page-header">
   <div>
-    <h4 class="fw-bold mb-0"><i class="bi bi-pie-chart-fill me-2 text-primary"></i>Advanced BI & Analytics</h4>
+    <h4 class="tms-page-title"><i class="bi bi-pie-chart-fill text-primary"></i>Advanced BI &amp; Analytics</h4>
     <p class="text-muted small mb-0">Live database KPIs, 10 interactive charts, and executive business insights</p>
   </div>
-  <div class="d-flex gap-2">
-    <a href="{% url 'reports:index' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-earmark-spreadsheet"></i> Exportable Reports</a>
-    <a href="{% url 'assistant:chat' %}" class="btn btn-primary btn-sm"><i class="bi bi-robot"></i> Ask AI Assistant</a>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'reports:index' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Exportable Reports</a>
+    <a href="{% url 'assistant:chat' %}" class="btn btn-primary btn-sm"><i class="bi bi-robot me-1"></i>Ask AI Assistant</a>
   </div>
 </div>
 
 <!-- Advanced Filters -->
-<div class="card mb-3">
-  <div class="card-body py-2">
+<div class="card mb-4">
+  <div class="card-body py-3">
     <form method="get" class="row g-2 align-items-end">
       <div class="col-md-2">
         <label class="form-label small fw-semibold mb-1">Period</label>
@@ -76,59 +76,51 @@
 </div>
 
 <!-- KPIs -->
-<div class="row g-3 mb-4">
-  <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card kpi-success"><div class="kpi-label">Total Revenue</div><div class="kpi-value fs-5 text-success">Rs.{{ kpis.total_revenue|floatformat:2 }}</div><div class="small text-muted">MoM Growth: {{ kpis.revenue_growth_pct }}%</div></div></div>
-  <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card kpi-danger"><div class="kpi-label">Total Expenses</div><div class="kpi-value fs-5 text-danger">Rs.{{ kpis.total_expenses|floatformat:2 }}</div></div></div>
-  <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card kpi-info"><div class="kpi-label">Net Profit</div><div class="kpi-value fs-5">Rs.{{ kpis.net_profit|floatformat:2 }}</div></div></div>
-  <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card kpi-warning"><div class="kpi-label">Outstanding</div><div class="kpi-value fs-5 text-danger">Rs.{{ kpis.outstanding_payments|floatformat:2 }}</div></div></div>
+<div class="row g-3 mb-4 tms-stagger">
+  <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card kpi-success"><div class="kpi-label">Total Revenue</div><div class="kpi-value fs-5 text-success" data-countup="true">Rs.{{ kpis.total_revenue|floatformat:2 }}</div><div class="small text-muted">MoM Growth: {{ kpis.revenue_growth_pct }}%</div></div></div>
+  <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card kpi-danger"><div class="kpi-label">Total Expenses</div><div class="kpi-value fs-5 text-danger" data-countup="true">Rs.{{ kpis.total_expenses|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card kpi-info"><div class="kpi-label">Net Profit</div><div class="kpi-value fs-5" data-countup="true">Rs.{{ kpis.net_profit|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card kpi-warning"><div class="kpi-label">Outstanding</div><div class="kpi-value fs-5 text-danger" data-countup="true">Rs.{{ kpis.outstanding_payments|floatformat:2 }}</div></div></div>
   <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card"><div class="kpi-label">Bookings / Trips</div><div class="kpi-value fs-5">{{ kpis.total_bookings }} / {{ kpis.completed_trips }}</div><div class="small text-muted">{{ kpis.pending_trips }} active trips</div></div></div>
-  <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card kpi-info"><div class="kpi-label">Fleet Utilization</div><div class="kpi-value fs-5">{{ kpis.utilization_pct }}%</div><div class="small text-muted">{{ kpis.active_vehicles }} on trip / {{ kpis.available_vehicles }} avail</div></div></div>
+  <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card kpi-info"><div class="kpi-label">Fleet Utilization</div><div class="kpi-value fs-5" data-countup="true">{{ kpis.utilization_pct }}%</div><div class="small text-muted">{{ kpis.active_vehicles }} on trip / {{ kpis.available_vehicles }} avail</div><div class="tms-progress"><div class="tms-progress-bar" data-progress="{{ kpis.utilization_pct|default:'0' }}"></div></div></div></div>
 </div>
 
 <!-- Business Insights -->
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4 tms-stagger">
   <div class="col-md-6 col-xl-3">
-    <div class="card h-100 border-start border-4 border-success">
-      <div class="card-body small">
-        <div class="text-muted text-uppercase fw-semibold">Most Profitable Vehicle</div>
-        {% if insights.most_profitable_vehicle %}
-          <div class="fs-6 fw-bold mt-1">{{ insights.most_profitable_vehicle.reg }}</div>
-          <div class="text-success fw-semibold">Net Profit: Rs.{{ insights.most_profitable_vehicle.profit|floatformat:2 }}</div>
-        {% else %}<div class="text-muted mt-1">Insufficient data</div>{% endif %}
-      </div>
+    <div class="kpi-card kpi-success">
+      <div class="kpi-label">Most Profitable Vehicle</div>
+      {% if insights.most_profitable_vehicle %}
+        <div class="fs-6 fw-bold mt-2 font-mono">{{ insights.most_profitable_vehicle.reg }}</div>
+        <div class="text-success small fw-semibold">Net Profit: Rs.{{ insights.most_profitable_vehicle.profit|floatformat:2 }}</div>
+      {% else %}<div class="text-muted small mt-2">Insufficient data</div>{% endif %}
     </div>
   </div>
   <div class="col-md-6 col-xl-3">
-    <div class="card h-100 border-start border-4 border-primary">
-      <div class="card-body small">
-        <div class="text-muted text-uppercase fw-semibold">Highest-Revenue Customer</div>
-        {% if insights.highest_rev_customer %}
-          <div class="fs-6 fw-bold mt-1">{{ insights.highest_rev_customer.name }}</div>
-          <div class="text-primary fw-semibold">Revenue: Rs.{{ insights.highest_rev_customer.revenue|floatformat:2 }}</div>
-        {% else %}<div class="text-muted mt-1">Insufficient data</div>{% endif %}
-      </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Highest-Revenue Customer</div>
+      {% if insights.highest_rev_customer %}
+        <div class="fs-6 fw-bold mt-2">{{ insights.highest_rev_customer.name }}</div>
+        <div class="text-primary small fw-semibold">Revenue: Rs.{{ insights.highest_rev_customer.revenue|floatformat:2 }}</div>
+      {% else %}<div class="text-muted small mt-2">Insufficient data</div>{% endif %}
     </div>
   </div>
   <div class="col-md-6 col-xl-3">
-    <div class="card h-100 border-start border-4 border-warning">
-      <div class="card-body small">
-        <div class="text-muted text-uppercase fw-semibold">Highest Maintenance Vehicle</div>
-        {% if insights.highest_maint_vehicle %}
-          <div class="fs-6 fw-bold mt-1">{{ insights.highest_maint_vehicle.reg }}</div>
-          <div class="text-danger fw-semibold">Maint Cost: Rs.{{ insights.highest_maint_vehicle.maintenance|floatformat:2 }}</div>
-        {% else %}<div class="text-muted mt-1">No maintenance costs logged</div>{% endif %}
-      </div>
+    <div class="kpi-card kpi-warning">
+      <div class="kpi-label">Highest Maintenance Vehicle</div>
+      {% if insights.highest_maint_vehicle %}
+        <div class="fs-6 fw-bold mt-2 font-mono">{{ insights.highest_maint_vehicle.reg }}</div>
+        <div class="text-danger small fw-semibold">Maint Cost: Rs.{{ insights.highest_maint_vehicle.maintenance|floatformat:2 }}</div>
+      {% else %}<div class="text-muted small mt-2">No maintenance costs logged</div>{% endif %}
     </div>
   </div>
   <div class="col-md-6 col-xl-3">
-    <div class="card h-100 border-start border-4 border-info">
-      <div class="card-body small">
-        <div class="text-muted text-uppercase fw-semibold">Top Performing Driver</div>
-        {% if insights.top_driver %}
-          <div class="fs-6 fw-bold mt-1">{{ insights.top_driver.name }}</div>
-          <div class="text-info-emphasis fw-semibold">{{ insights.top_driver.trips }} trip(s) | {{ insights.top_driver.km }} KM</div>
-        {% else %}<div class="text-muted mt-1">No completed trips yet</div>{% endif %}
-      </div>
+    <div class="kpi-card kpi-info">
+      <div class="kpi-label">Top Performing Driver</div>
+      {% if insights.top_driver %}
+        <div class="fs-6 fw-bold mt-2">{{ insights.top_driver.name }}</div>
+        <div class="text-info-emphasis small fw-semibold">{{ insights.top_driver.trips }} trip(s) | {{ insights.top_driver.km }} KM</div>
+      {% else %}<div class="text-muted small mt-2">No completed trips yet</div>{% endif %}
     </div>
   </div>
 </div>
@@ -137,7 +129,7 @@
 <div class="row g-3 mb-4">
   <div class="col-lg-4"><div class="card h-100"><div class="card-header">1. Monthly Revenue Trend</div><div class="card-body"><canvas id="chartRevTrend" height="170"></canvas></div></div></div>
   <div class="col-lg-4"><div class="card h-100"><div class="card-header">2. Monthly Expense Trend</div><div class="card-body"><canvas id="chartExpTrend" height="170"></canvas></div></div></div>
-  <div class="col-lg-4"><div class="card h-100"><div class="card-header">3. Monthly Profit & Loss</div><div class="card-body"><canvas id="chartPnlTrend" height="170"></canvas></div></div></div>
+  <div class="col-lg-4"><div class="card h-100"><div class="card-header">3. Monthly Profit &amp; Loss</div><div class="card-body"><canvas id="chartPnlTrend" height="170"></canvas></div></div></div>
 
   <div class="col-lg-6"><div class="card h-100"><div class="card-header">4. Vehicle-Wise Profitability (Rs.)</div><div class="card-body"><canvas id="chartVehProfit" height="150"></canvas></div></div></div>
   <div class="col-lg-6"><div class="card h-100"><div class="card-header">5. Driver-Wise Performance (Trips)</div><div class="card-body"><canvas id="chartDrvPerf" height="150"></canvas></div></div></div>
@@ -146,35 +138,35 @@
   <div class="col-lg-4"><div class="card h-100"><div class="card-header">7. Booking Status Distribution</div><div class="card-body"><canvas id="chartBookingStatus" height="170"></canvas></div></div></div>
   <div class="col-lg-4"><div class="card h-100"><div class="card-header">8. Trip Completion Statistics</div><div class="card-body"><canvas id="chartTripStats" height="170"></canvas></div></div></div>
 
-  <div class="col-lg-6"><div class="card h-100"><div class="card-header">9. Fuel Consumption (L) & Mileage (km/L)</div><div class="card-body"><canvas id="chartFuelTrend" height="145"></canvas></div></div></div>
+  <div class="col-lg-6"><div class="card h-100"><div class="card-header">9. Fuel Consumption (L) &amp; Mileage (km/L)</div><div class="card-body"><canvas id="chartFuelTrend" height="145"></canvas></div></div></div>
   <div class="col-lg-6"><div class="card h-100"><div class="card-header">10. Maintenance Expense Trend (Rs.)</div><div class="card-body"><canvas id="chartMaintTrend" height="145"></canvas></div></div></div>
 </div>
 
 <!-- Month-over-Month & Outstanding Customers -->
 <div class="row g-3">
   <div class="col-lg-6">
-    <div class="card">
+    <div class="card h-100">
       <div class="card-header">This Month vs Previous Month</div>
       <div class="card-body small">
         <table class="table table-sm mb-0">
           <thead><tr><th>Metric</th><th class="text-end">This Month</th><th class="text-end">Previous Month</th></tr></thead>
           <tbody>
-            <tr><td>Revenue</td><td class="text-end text-success fw-semibold">Rs.{{ kpis.this_month_rev|floatformat:2 }}</td><td class="text-end">Rs.{{ kpis.prev_month_rev|floatformat:2 }}</td></tr>
-            <tr><td>Expenses</td><td class="text-end text-danger fw-semibold">Rs.{{ kpis.this_month_exp|floatformat:2 }}</td><td class="text-end">Rs.{{ kpis.prev_month_exp|floatformat:2 }}</td></tr>
+            <tr><td>Revenue</td><td class="text-end text-success fw-semibold font-mono">Rs.{{ kpis.this_month_rev|floatformat:2 }}</td><td class="text-end font-mono">Rs.{{ kpis.prev_month_rev|floatformat:2 }}</td></tr>
+            <tr><td>Expenses</td><td class="text-end text-danger fw-semibold font-mono">Rs.{{ kpis.this_month_exp|floatformat:2 }}</td><td class="text-end font-mono">Rs.{{ kpis.prev_month_exp|floatformat:2 }}</td></tr>
           </tbody>
         </table>
       </div>
     </div>
   </div>
   <div class="col-lg-6">
-    <div class="card">
+    <div class="card h-100">
       <div class="card-header">Customers with Outstanding Balances</div>
       <div class="table-responsive">
         <table class="table table-sm mb-0 small">
           <thead><tr><th>Customer</th><th class="text-end">Total Revenue</th><th class="text-end">Pending</th></tr></thead>
           <tbody>
             {% for row in insights.outstanding_customers %}
-              <tr><td><a href="{% url 'customers:detail' row.customer.pk %}">{{ row.name }}</a></td><td class="text-end">Rs.{{ row.revenue|floatformat:2 }}</td><td class="text-end text-danger fw-bold">Rs.{{ row.pending|floatformat:2 }}</td></tr>
+              <tr><td><a href="{% url 'customers:detail' row.customer.pk %}" class="text-decoration-none fw-semibold">{{ row.name }}</a></td><td class="text-end font-mono">Rs.{{ row.revenue|floatformat:2 }}</td><td class="text-end text-danger fw-bold font-mono">Rs.{{ row.pending|floatformat:2 }}</td></tr>
             {% empty %}
               <tr><td colspan="3" class="text-center text-muted py-3">No outstanding customer balances.</td></tr>
             {% endfor %}
@@ -190,56 +182,79 @@
 <script>
 (function() {
   const c = {{ charts_json|safe }};
-  const mkChart = (id, cfg) => {
-    const el = document.getElementById(id);
-    if (el && typeof Chart !== 'undefined') new Chart(el, cfg);
-  };
-  mkChart('chartRevTrend', {
+  const C = window.SmartTMSCharts;
+  if (!C) return;
+
+  C.createChart('chartRevTrend', {
     type: 'line',
-    data: { labels: c.month_labels, datasets: [{ label: 'Revenue (Rs.)', data: c.monthly_revenue, borderColor: '#16a34a', tension: 0.3, fill: true, backgroundColor: 'rgba(22,163,74,0.1)' }] },
+    data: {
+      labels: c.month_labels,
+      datasets: [{
+        label: 'Revenue (Rs.)',
+        data: c.monthly_revenue,
+        borderColor: '#10b981',
+        borderWidth: 2.5,
+        tension: 0.35,
+        fill: true,
+        backgroundColor: C.createGradient('chartRevTrend', 'rgba(16, 185, 129, 0.28)', 'rgba(16, 185, 129, 0.01)')
+      }]
+    }
   });
-  mkChart('chartExpTrend', {
+  C.createChart('chartExpTrend', {
     type: 'line',
-    data: { labels: c.month_labels, datasets: [{ label: 'Expenses (Rs.)', data: c.monthly_expense, borderColor: '#dc2626', tension: 0.3, fill: true, backgroundColor: 'rgba(220,38,38,0.1)' }] },
+    data: {
+      labels: c.month_labels,
+      datasets: [{
+        label: 'Expenses (Rs.)',
+        data: c.monthly_expense,
+        borderColor: '#f43f5e',
+        borderWidth: 2.5,
+        tension: 0.35,
+        fill: true,
+        backgroundColor: C.createGradient('chartExpTrend', 'rgba(244, 63, 94, 0.26)', 'rgba(244, 63, 94, 0.01)')
+      }]
+    }
   });
-  mkChart('chartPnlTrend', {
+  C.createChart('chartPnlTrend', {
     type: 'bar',
-    data: { labels: c.month_labels, datasets: [{ label: 'Net Profit (Rs.)', data: c.monthly_profit, backgroundColor: '#0d3b66' }] },
+    data: { labels: c.month_labels, datasets: [{ label: 'Net Profit (Rs.)', data: c.monthly_profit, backgroundColor: '#14b8a6', borderRadius: 6 }] }
   });
-  mkChart('chartVehProfit', {
+  C.createChart('chartVehProfit', {
     type: 'bar',
-    data: { labels: c.vehicle_labels, datasets: [{ label: 'Net Profit (Rs.)', data: c.vehicle_profits, backgroundColor: '#1d4ed8' }] },
+    data: { labels: c.vehicle_labels, datasets: [{ label: 'Net Profit (Rs.)', data: c.vehicle_profits, backgroundColor: '#38bdf8', borderRadius: 6 }] }
   });
-  mkChart('chartDrvPerf', {
+  C.createChart('chartDrvPerf', {
     type: 'bar',
-    data: { labels: c.driver_labels, datasets: [{ label: 'Completed Trips', data: c.driver_trips, backgroundColor: '#0284c7' }] },
+    data: { labels: c.driver_labels, datasets: [{ label: 'Completed Trips', data: c.driver_trips, backgroundColor: '#818cf8', borderRadius: 6 }] }
   });
-  mkChart('chartCustRev', {
+  C.createChart('chartCustRev', {
     type: 'bar',
-    data: { labels: c.customer_labels, datasets: [{ label: 'Revenue (Rs.)', data: c.customer_revenues, backgroundColor: '#16a34a' }] },
+    data: { labels: c.customer_labels, datasets: [{ label: 'Revenue (Rs.)', data: c.customer_revenues, backgroundColor: '#10b981', borderRadius: 6 }] }
   });
-  mkChart('chartBookingStatus', {
+  C.createChart('chartBookingStatus', {
     type: 'doughnut',
-    data: { labels: c.booking_status_labels, datasets: [{ data: c.booking_status_values, backgroundColor: ['#f59e0b', '#0284c7', '#6366f1', '#1d4ed8', '#16a34a', '#dc2626'] }] },
+    data: { labels: c.booking_status_labels, datasets: [{ data: c.booking_status_values, borderWidth: 0, backgroundColor: ['#f59e0b', '#38bdf8', '#818cf8', '#14b8a6', '#10b981', '#f43f5e'] }] },
+    options: { cutout: '65%', plugins: { legend: { position: 'bottom' } } }
   });
-  mkChart('chartTripStats', {
+  C.createChart('chartTripStats', {
     type: 'pie',
-    data: { labels: c.trip_stat_labels, datasets: [{ data: c.trip_stat_values, backgroundColor: ['#16a34a', '#1d4ed8', '#dc2626'] }] },
+    data: { labels: c.trip_stat_labels, datasets: [{ data: c.trip_stat_values, borderWidth: 0, backgroundColor: ['#10b981', '#38bdf8', '#f43f5e'] }] },
+    options: { plugins: { legend: { position: 'bottom' } } }
   });
-  mkChart('chartFuelTrend', {
+  C.createChart('chartFuelTrend', {
     type: 'bar',
     data: {
       labels: c.month_labels,
       datasets: [
-        { label: 'Litres', data: c.fuel_litres, backgroundColor: '#f59e0b', yAxisID: 'y' },
-        { label: 'Mileage (km/L)', data: c.fuel_mileage, type: 'line', borderColor: '#0d3b66', yAxisID: 'y1' }
+        { label: 'Litres', data: c.fuel_litres, backgroundColor: '#f59e0b', borderRadius: 6, yAxisID: 'y' },
+        { label: 'Mileage (km/L)', data: c.fuel_mileage, type: 'line', borderColor: '#2dd4bf', tension: 0.35, yAxisID: 'y1' }
       ]
     },
     options: { scales: { y: { position: 'left' }, y1: { position: 'right', grid: { drawOnChartArea: false } } } }
   });
-  mkChart('chartMaintTrend', {
+  C.createChart('chartMaintTrend', {
     type: 'bar',
-    data: { labels: c.month_labels, datasets: [{ label: 'Maintenance Cost (Rs.)', data: c.maintenance_costs, backgroundColor: '#7c3aed' }] },
+    data: { labels: c.month_labels, datasets: [{ label: 'Maintenance Cost (Rs.)', data: c.maintenance_costs, backgroundColor: '#a78bfa', borderRadius: 6 }] }
   });
 })();
 </script>

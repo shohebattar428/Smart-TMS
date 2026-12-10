@@ -1,10 +1,10 @@
 {% extends 'base.html' %}
 {% block title %}Notifications{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="tms-page-header">
   <div>
-    <h4 class="fw-bold mb-0"><i class="bi bi-bell me-2 text-primary"></i>Notifications & Reminders</h4>
-    <span class="small text-muted">Unread: {{ unread_count }}</span>
+    <h4 class="tms-page-title"><i class="bi bi-bell text-primary"></i>Notifications &amp; Reminders</h4>
+    <span class="small text-muted">Unread: <strong class="font-mono">{{ unread_count }}</strong></span>
   </div>
   <div class="d-flex gap-2">
     {% if user.effective_role in 'super_admin,admin,transport_manager,accountant' %}

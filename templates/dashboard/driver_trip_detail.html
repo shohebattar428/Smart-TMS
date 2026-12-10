@@ -1,10 +1,10 @@
 {% extends 'base.html' %}
 {% block title %}Trip {{ trip.trip_id }} | Driver Portal{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="tms-page-header">
   <div>
-    <h4 class="fw-bold mb-0">Trip {{ trip.trip_id }} <span class="badge bg-primary">{{ trip.get_status_display }}</span></h4>
-    <div class="small text-muted">{{ trip.starting_location }} -> {{ trip.destination }} | Vehicle: {{ trip.vehicle.registration_number }}</div>
+    <h4 class="tms-page-title font-mono">Trip {{ trip.trip_id }} <span class="badge bg-primary ms-2">{{ trip.get_status_display }}</span></h4>
+    <div class="small text-muted">{{ trip.starting_location }} &rarr; {{ trip.destination }} | Vehicle: <strong class="font-mono">{{ trip.vehicle.registration_number }}</strong></div>
   </div>
   <a href="{% url 'dashboard:driver_portal' %}" class="btn btn-outline-secondary btn-sm">Back to Portal</a>
 </div>
@@ -12,18 +12,18 @@
 <div class="row g-3">
   <div class="col-lg-6">
     <div class="card mb-3">
-      <div class="card-header">Trip Operations</div>
+      <div class="card-header"><i class="bi bi-sliders2 me-2 text-primary"></i>Trip Operations</div>
       <div class="card-body">
-        <div class="row small mb-3">
-          <div class="col-6"><strong>Booking:</strong> {{ trip.booking.booking_id }}</div>
+        <div class="row small mb-3 g-2 p-2 rounded-3 border" style="background: var(--tms-surface-subtle);">
+          <div class="col-6"><strong>Booking:</strong> <span class="font-mono">{{ trip.booking.booking_id }}</span></div>
           <div class="col-6"><strong>Customer:</strong> {{ trip.booking.customer.name }}</div>
-          <div class="col-6 mt-2"><strong>Starting KM:</strong> {{ trip.starting_km }}</div>
-          <div class="col-6 mt-2"><strong>Ending KM:</strong> {{ trip.ending_km|default:"-" }}</div>
-          <div class="col-6 mt-2"><strong>Distance:</strong> {{ trip.total_distance }} KM</div>
+          <div class="col-4"><strong>Start KM:</strong> <span class="font-mono">{{ trip.starting_km }}</span></div>
+          <div class="col-4"><strong>End KM:</strong> <span class="font-mono">{{ trip.ending_km|default:"-" }}</span></div>
+          <div class="col-4"><strong>Distance:</strong> <span class="font-mono">{{ trip.total_distance }} KM</span></div>
         </div>
 
         {% if trip.status == 'scheduled' %}
-        <form method="post" class="border rounded p-3 bg-light mb-3">
+        <form method="post" class="border rounded-3 p-3 bg-light mb-3" data-loading="true">
           {% csrf_token %}
           <input type="hidden" name="action" value="start">
           <label class="form-label small fw-semibold">Confirm Starting KM</label>
@@ -35,7 +35,7 @@
         {% endif %}
 
         {% if trip.status in 'in_transit,loading,unloading' %}
-        <form method="post" class="border rounded p-3 bg-light mb-3">
+        <form method="post" class="border rounded-3 p-3 bg-light mb-3" data-loading="true">
           {% csrf_token %}
           <input type="hidden" name="action" value="update_status">
           <label class="form-label small fw-semibold">Update Trip Stage</label>
@@ -50,10 +50,10 @@
           <input type="text" name="loading_details" class="form-control form-control-sm" placeholder="Loading / unloading remarks" value="{{ trip.loading_details }}">
         </form>
 
-        <form method="post" enctype="multipart/form-data" class="border rounded p-3">
+        <form method="post" enctype="multipart/form-data" class="border rounded-3 p-3" data-loading="true">
           {% csrf_token %}
           <input type="hidden" name="action" value="complete">
-          <h6 class="fw-bold mb-2">Complete Trip & Delivery Confirmation</h6>
+          <h6 class="fw-bold mb-2">Complete Trip &amp; Delivery Confirmation</h6>
           <div class="mb-2">
             <label class="form-label small fw-semibold">Ending KM *</label>
             <input type="number" name="ending_km" class="form-control" min="{{ trip.starting_km }}" required>
@@ -76,7 +76,7 @@
             </div>
             <input type="hidden" name="signature_data" id="driverSigData">
           </div>
-          <button type="submit" class="btn btn-success w-100">Complete & End Trip</button>
+          <button type="submit" class="btn btn-success w-100">Complete &amp; End Trip</button>
         </form>
         {% endif %}
       </div>
@@ -84,7 +84,7 @@
 
     <!-- GPS Check-in -->
     <div class="card">
-      <div class="card-header">Submit GPS Location Update</div>
+      <div class="card-header"><i class="bi bi-geo-alt me-2 text-primary"></i>Submit GPS Location Update</div>
       <div class="card-body">
         <form method="post" action="{% url 'trips:gps_update' trip.pk %}" class="row g-2">
           {% csrf_token %}
@@ -100,7 +100,7 @@
   <div class="col-lg-6">
     <!-- Submit Fuel Bill -->
     <div class="card mb-3">
-      <div class="card-header">Upload Fuel / Diesel Bill</div>
+      <div class="card-header"><i class="bi bi-fuel-pump me-2 text-primary"></i>Upload Fuel / Diesel Bill</div>
       <div class="card-body">
         <form method="post" enctype="multipart/form-data" class="row g-2">
           {% csrf_token %}
@@ -132,7 +132,7 @@
 
     <!-- Submit Trip Expense -->
     <div class="card mb-3">
-      <div class="card-header">Add Trip Expense (Toll, Food, Parking, etc.)</div>
+      <div class="card-header"><i class="bi bi-receipt me-2 text-primary"></i>Add Trip Expense (Toll, Food, Parking, etc.)</div>
       <div class="card-body">
         <form method="post" enctype="multipart/form-data" class="row g-2">
           {% csrf_token %}
@@ -167,7 +167,7 @@
         {% for e in expenses %}
         <li class="list-group-item d-flex justify-content-between">
           <span>{{ e.get_category_display }} — {{ e.description|truncatechars:45 }}</span>
-          <strong>Rs.{{ e.amount }}</strong>
+          <strong class="font-mono">Rs.{{ e.amount }}</strong>
         </li>
         {% empty %}
         <li class="list-group-item text-muted text-center py-3">No expenses recorded for this trip.</li>

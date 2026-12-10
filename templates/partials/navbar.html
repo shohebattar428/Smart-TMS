@@ -1,26 +1,32 @@
 <header class="tms-topbar d-flex align-items-center justify-content-between gap-2 no-print">
-  <div class="d-flex align-items-center gap-2">
-    <button id="sidebarToggleBtn" class="btn btn-outline-secondary btn-sm d-lg-none" type="button" aria-label="Toggle Menu">
+  <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1 overflow-hidden">
+    <button id="sidebarToggleBtn" class="tms-topbar-icon-btn d-lg-none flex-shrink-0" type="button" aria-label="Toggle Menu">
       <i class="bi bi-list fs-5"></i>
     </button>
-    <div>
-      <span class="fw-semibold text-dark d-none d-sm-inline">{% block topbar_title %}Smart Transport Management System{% endblock %}</span>
+    <div class="d-flex align-items-center gap-2 min-w-0">
+      <span class="fw-semibold d-none d-xl-inline text-truncate" style="color: var(--tms-text);">{% block topbar_title %}Smart Transport Management System{% endblock %}</span>
+      <span class="fw-semibold d-none d-sm-inline d-xl-none text-truncate" style="color: var(--tms-text);">Smart-TMS</span>
       {% if active_organization %}
-        <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-sm-2">
-          <i class="bi bi-building"></i> {{ active_organization.name }}
+        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle text-truncate tms-org-badge" title="{{ active_organization.name }}">
+          <i class="bi bi-building me-1"></i>{{ active_organization.name }}
         </span>
       {% elif user.is_super_admin %}
-        <span class="badge bg-secondary-subtle text-secondary border ms-sm-2">All Organizations</span>
+        <span class="badge bg-secondary-subtle text-secondary border text-truncate tms-org-badge">All Organizations</span>
       {% endif %}
     </div>
   </div>
 
-  <div class="d-flex align-items-center gap-3">
+  <div class="d-flex align-items-center gap-1 gap-sm-2 flex-shrink-0">
+    <button type="button" id="tmsCmdTrigger" class="tms-cmd-trigger d-none d-md-inline-flex" title="Quick navigation (Ctrl+K)">
+      <span class="d-flex align-items-center gap-2"><i class="bi bi-search"></i><span class="d-none d-xl-inline">Quick jump...</span></span>
+      <span class="tms-kbd d-none d-xl-inline-flex">Ctrl K</span>
+    </button>
+
     {% if user.is_super_admin and all_organizations %}
-    <form method="post" action="{% url 'organizations:switch' %}" class="d-none d-md-flex align-items-center gap-1">
+    <form method="post" action="{% url 'organizations:switch' %}" class="d-none d-xxl-flex align-items-center">
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ request.get_full_path }}">
-      <select name="organization_id" class="form-select form-select-sm" style="width: 190px;" onchange="this.form.submit()">
+      <select name="organization_id" class="form-select form-select-sm" style="width: 175px;" onchange="this.form.submit()" aria-label="Switch organization">
         <option value="all" {% if not active_organization %}selected{% endif %}>All Organizations</option>
         {% for org in all_organizations %}
           <option value="{{ org.pk }}" {% if active_organization and active_organization.pk == org.pk %}selected{% endif %}>
@@ -31,23 +37,28 @@
     </form>
     {% endif %}
 
+    <!-- Theme Toggle -->
+    <button type="button" id="tmsThemeToggleBtn" class="tms-topbar-icon-btn js-theme-toggle" aria-label="Toggle color theme" title="Switch Light / Dark mode">
+      <i class="bi bi-sun-fill"></i>
+    </button>
+
     <!-- Notifications Dropdown -->
     <div class="dropdown">
-      <button class="btn btn-light btn-sm position-relative border" data-bs-toggle="dropdown" aria-expanded="false">
+      <button class="tms-topbar-icon-btn position-relative" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notifications">
         <i class="bi bi-bell"></i>
         {% if unread_notifications_count %}
-          <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+          <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.65rem;">
             {{ unread_notifications_count }}
           </span>
         {% endif %}
       </button>
-      <div class="dropdown-menu dropdown-menu-end p-0 shadow" style="width: 320px; max-height: 380px; overflow-y: auto;">
-        <div class="p-2 border-bottom d-flex justify-content-between align-items-center bg-light">
+      <div class="dropdown-menu dropdown-menu-end p-0" style="width: 310px; max-width: calc(100vw - 1.5rem); max-height: 380px; overflow-y: auto;">
+        <div class="p-2 px-3 border-bottom d-flex justify-content-between align-items-center">
           <strong class="small">Notifications</strong>
           <a href="{% url 'notifications:list' %}" class="small text-decoration-none">View all</a>
         </div>
         {% for n in recent_notifications %}
-          <a href="{% url 'notifications:mark_read' n.pk %}?follow=1" class="dropdown-item py-2 border-bottom {% if not n.is_read %}bg-primary-subtle{% endif %}" style="white-space: normal;">
+          <a href="{% url 'notifications:mark_read' n.pk %}?follow=1" class="dropdown-item py-2 border-bottom {% if not n.is_read %}bg-primary-subtle{% endif %}" style="white-space: normal; width: 100%; margin: 0; border-radius: 0;">
             <div class="small fw-semibold">{{ n.title }}</div>
             <div class="text-muted" style="font-size: 0.78rem;">{{ n.message|truncatechars:75 }}</div>
           </a>
@@ -59,16 +70,22 @@
 
     <!-- User Menu -->
     <div class="dropdown">
-      <button class="btn btn-light btn-sm dropdown-toggle d-flex align-items-center gap-2 border" data-bs-toggle="dropdown">
+      <button class="btn btn-sm dropdown-toggle d-flex align-items-center gap-2 tms-user-pill" data-bs-toggle="dropdown" aria-label="User menu">
         {% if user.profile_image %}
           <img src="{{ user.profile_image.url }}" alt="Avatar" class="rounded-circle" width="26" height="26" style="object-fit: cover;">
         {% else %}
-          <i class="bi bi-person-circle fs-5 text-primary"></i>
+          <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-info-subtle text-info-emphasis" style="width: 26px; height: 26px;">
+            <i class="bi bi-person-fill small"></i>
+          </span>
         {% endif %}
-        <span class="d-none d-sm-inline">{{ user.get_full_name|default:user.username }}</span>
-        <span class="badge bg-info-subtle text-info-emphasis">{{ user.get_effective_role_display }}</span>
+        <span class="d-none d-md-inline small fw-semibold text-truncate" style="max-width: 95px;">{{ user.get_full_name|default:user.username }}</span>
+        <span class="badge bg-info-subtle text-info-emphasis d-none d-sm-inline-block text-truncate" style="max-width: 110px;">{{ user.get_effective_role_display }}</span>
       </button>
-      <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+      <ul class="dropdown-menu dropdown-menu-end">
+        <li class="px-3 py-2 border-bottom d-md-none">
+          <div class="small fw-semibold">{{ user.get_full_name|default:user.username }}</div>
+          <div class="small text-muted">{{ user.get_effective_role_display }}</div>
+        </li>
         <li><a class="dropdown-item" href="{% url 'accounts:profile' %}"><i class="bi bi-person me-2"></i>My Profile</a></li>
         <li><a class="dropdown-item" href="{% url 'accounts:change_password' %}"><i class="bi bi-key me-2"></i>Change Password</a></li>
         <li><hr class="dropdown-divider"></li>

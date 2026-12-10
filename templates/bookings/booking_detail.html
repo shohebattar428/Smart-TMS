@@ -112,7 +112,9 @@
     <div class="card text-center mb-3">
       <div class="card-header">Booking / LR QR Tracker</div>
       <div class="card-body">
-        <img src="{% url 'bookings:qr_code' booking.pk %}" alt="QR" class="img-fluid mb-2" style="max-width: 170px;">
+        <div class="d-inline-block p-2 bg-white rounded-3 mb-2">
+          <img src="{% url 'bookings:qr_code' booking.pk %}" alt="QR" class="img-fluid" style="max-width: 170px;">
+        </div>
         <div class="small text-muted mb-2">Token: <code>{{ booking.tracking_token }}</code></div>
         <a href="{% url 'bookings:track' booking.tracking_token %}" target="_blank" class="btn btn-outline-primary btn-sm">Open Tracking Page</a>
       </div>

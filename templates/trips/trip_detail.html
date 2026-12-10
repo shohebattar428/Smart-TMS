@@ -1,21 +1,21 @@
 {% extends 'base.html' %}
 {% block title %}Trip {{ trip.trip_id }}{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="tms-page-header">
   <div>
-    <h4 class="fw-bold mb-0">{{ trip.trip_id }} <span class="badge bg-primary">{{ trip.get_status_display }}</span></h4>
-    <div class="small text-muted">Booking: <a href="{% url 'bookings:detail' trip.booking.pk %}">{{ trip.booking.booking_id }}</a> | Vehicle: {{ trip.vehicle.registration_number }} | Driver: {{ trip.driver.full_name }}</div>
+    <h4 class="tms-page-title font-mono">{{ trip.trip_id }} <span class="badge bg-primary ms-2">{{ trip.get_status_display }}</span></h4>
+    <div class="small text-muted">Booking: <a href="{% url 'bookings:detail' trip.booking.pk %}" class="font-mono text-decoration-none">{{ trip.booking.booking_id }}</a> | Vehicle: <span class="font-mono">{{ trip.vehicle.registration_number }}</span> | Driver: {{ trip.driver.full_name }}</div>
   </div>
   <div class="d-flex gap-2">
     <a href="{% url 'trips:list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
   </div>
 </div>
 
-<div class="row g-3 mb-3">
-  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Distance</div><div class="kpi-value">{{ trip.total_distance }} KM</div><div class="small text-muted">{{ trip.starting_km }} -> {{ trip.ending_km|default:"?" }}</div></div></div>
-  <div class="col-6 col-md-3"><div class="kpi-card kpi-success"><div class="kpi-label">Trip Income</div><div class="kpi-value text-success">Rs.{{ trip.trip_income|floatformat:2 }}</div></div></div>
-  <div class="col-6 col-md-3"><div class="kpi-card kpi-danger"><div class="kpi-label">Trip Expenses</div><div class="kpi-value text-danger">Rs.{{ trip.total_expenses|floatformat:2 }}</div></div></div>
-  <div class="col-6 col-md-3"><div class="kpi-card kpi-info"><div class="kpi-label">Net Profit</div><div class="kpi-value">Rs.{{ trip.net_profit|floatformat:2 }}</div></div></div>
+<div class="row g-3 mb-3 tms-stagger">
+  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Distance</div><div class="kpi-value" data-countup="true">{{ trip.total_distance }} KM</div><div class="small text-muted font-mono">{{ trip.starting_km }} &rarr; {{ trip.ending_km|default:"?" }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-success"><div class="kpi-label">Trip Income</div><div class="kpi-value text-success" data-countup="true">Rs.{{ trip.trip_income|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-danger"><div class="kpi-label">Trip Expenses</div><div class="kpi-value text-danger" data-countup="true">Rs.{{ trip.total_expenses|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-info"><div class="kpi-label">Net Profit</div><div class="kpi-value" data-countup="true">Rs.{{ trip.net_profit|floatformat:2 }}</div></div></div>
 </div>
 
 <div class="row g-3">

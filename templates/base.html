@@ -1,29 +1,59 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-bs-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}Smart-TMS{% endblock %} | Transport Management System</title>
+  <script>
+    (function(){
+      try {
+        var t = localStorage.getItem('smart_tms_theme');
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-bs-theme', t);
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link href="{% static 'vendor/leaflet/leaflet.css' %}" rel="stylesheet">
-  <link href="{% static 'css/smart_tms.css' %}" rel="stylesheet">
+  <link href="{% static 'css/smart_tms.css' %}?v=20261210" rel="stylesheet">
   {% block extra_css %}{% endblock %}
 </head>
 <body>
   <div id="tmsLoader" class="tms-loader-overlay">
-    <div class="spinner-border text-light" role="status"><span class="visually-hidden">Loading...</span></div>
+    <div class="tms-loader-card">
+      <div class="spinner-border spinner-border-sm text-info" role="status"><span class="visually-hidden">Loading...</span></div>
+      <span class="small fw-semibold">Processing request...</span>
+    </div>
   </div>
+
+  <div id="tmsSidebarBackdrop" class="tms-sidebar-backdrop no-print"></div>
 
   <div class="tms-wrapper">
     {% include 'partials/sidebar.html' %}
     <div class="tms-main">
       {% include 'partials/navbar.html' %}
-      <main class="tms-content">
+      <main class="tms-content tms-animate-in">
         {% include 'partials/messages.html' %}
         {% block content %}{% endblock %}
       </main>
+    </div>
+  </div>
+
+  <!-- Global Command Palette (Ctrl+K) -->
+  <div class="modal fade" id="tmsCommandModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content overflow-hidden">
+        <div class="p-3 border-bottom d-flex align-items-center gap-2">
+          <i class="bi bi-search text-info"></i>
+          <input type="text" id="tmsCommandInput" class="form-control form-control-sm border-0 bg-transparent shadow-none" placeholder="Jump to module, report, or toggle theme...">
+          <span class="tms-kbd">ESC</span>
+        </div>
+        <div id="tmsCommandResults" class="list-group list-group-flush p-2" style="max-height: 320px; overflow-y: auto;"></div>
+      </div>
     </div>
   </div>
 
@@ -32,8 +62,8 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
-  <script src="{% static 'js/smart_tms.js' %}"></script>
-  <script src="{% static 'js/smart_tms_maps.js' %}"></script>
+  <script src="{% static 'js/smart_tms.js' %}?v=20261210"></script>
+  <script src="{% static 'js/smart_tms_maps.js' %}?v=20261210"></script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

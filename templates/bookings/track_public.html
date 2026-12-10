@@ -1,54 +1,88 @@
 {% extends 'base_auth.html' %}
 {% load static %}
 {% block title %}Shipment Tracking | {{ booking.booking_id }}{% endblock %}
+{% block auth_col_class %}col-md-11 col-lg-9 col-xl-8{% endblock %}
 {% block extra_css %}
 <link href="{% static 'vendor/leaflet/leaflet.css' %}" rel="stylesheet">
 {% endblock %}
 {% block content %}
-<div class="card shadow-lg border-0">
-  <div class="card-body p-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-      <h5 class="fw-bold mb-0"><i class="bi bi-geo-alt-fill text-primary me-1"></i> Shipment Tracker</h5>
-      <span class="badge bg-primary">{{ booking.get_status_display }}</span>
+<div class="card tms-auth-card overflow-hidden">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-3 px-4">
+    <div class="d-flex align-items-center gap-2">
+      <span class="tms-live-dot {% if booking.status == 'cancelled' %}warn{% endif %}"></span>
+      <h5 class="fw-bold mb-0">Live Shipment Tracker</h5>
+      <span class="badge bg-info-subtle text-info-emphasis font-mono">{{ booking.booking_id }}</span>
     </div>
-    <div class="small mb-3">
-      <div><strong>Booking ID:</strong> {{ booking.booking_id }}</div>
-      <div><strong>Company:</strong> {{ booking.organization.name }}</div>
-      <div><strong>From:</strong> {{ booking.pickup_address }}</div>
-      <div><strong>To:</strong> {{ booking.delivery_address }}</div>
-      <div><strong>Material:</strong> {{ booking.material_description }} ({{ booking.weight }} {{ booking.weight_unit }})</div>
-      <div><strong>Vehicle:</strong> {{ booking.assigned_vehicle.registration_number|default:"Pending" }}</div>
+    <span class="badge bg-primary px-3 py-2">{{ booking.get_status_display }}</span>
+  </div>
+
+  <div class="card-body p-4">
+    <!-- Shipment Milestone Stepper -->
+    <div class="tms-stepper mb-4 pb-2 border-bottom">
+      <div class="tms-step {% if booking.status != 'cancelled' %}done{% endif %}">
+        <div class="tms-step-dot"><i class="bi bi-journal-check"></i></div>
+        <div>Booked</div>
+      </div>
+      <div class="tms-step {% if booking.status in 'confirmed,vehicle_assigned,in_transit,delivered' %}done{% endif %}">
+        <div class="tms-step-dot"><i class="bi bi-truck"></i></div>
+        <div>Assigned</div>
+      </div>
+      <div class="tms-step {% if booking.status == 'in_transit' %}active{% elif booking.status == 'delivered' %}done{% endif %}">
+        <div class="tms-step-dot"><i class="bi bi-signpost-split"></i></div>
+        <div>In Transit</div>
+      </div>
+      <div class="tms-step {% if booking.status == 'delivered' %}done{% endif %}">
+        <div class="tms-step-dot"><i class="bi bi-patch-check-fill"></i></div>
+        <div>Delivered</div>
+      </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+      <div class="col-md-6">
+        <div class="p-3 rounded-3 border h-100" style="background: var(--tms-surface-subtle);">
+          <div class="kpi-label mb-2">Route &amp; Cargo</div>
+          <div class="small mb-1"><strong>Company:</strong> {{ booking.organization.name }}</div>
+          <div class="small mb-1"><strong>Origin:</strong> {{ booking.pickup_address }}</div>
+          <div class="small mb-1"><strong>Destination:</strong> {{ booking.delivery_address }}</div>
+          <div class="small"><strong>Material:</strong> {{ booking.material_description }} ({{ booking.weight }} {{ booking.weight_unit }})</div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="p-3 rounded-3 border h-100" style="background: var(--tms-surface-subtle);">
+          <div class="kpi-label mb-2">Telemetry &amp; Assignment</div>
+          <div class="small mb-1"><strong>Assigned Vehicle:</strong> {{ booking.assigned_vehicle.registration_number|default:"Pending assignment" }}</div>
+          <div class="small mb-2"><strong>Signal Status:</strong> <span class="badge {{ freshness.badge_class }}">{{ freshness.label }}</span></div>
+          {% if latest_log %}
+            <div class="small"><strong>Last Coords:</strong> <code>{{ latest_log.latitude }}, {{ latest_log.longitude }}</code></div>
+            <div class="text-muted" style="font-size: 0.76rem;">Updated: {{ latest_log.recorded_at|date:"Y-m-d H:i" }}{% if latest_log.location_note %} — {{ latest_log.location_note }}{% endif %}</div>
+          {% else %}
+            <div class="text-muted small">No live GPS coordinates logged yet.</div>
+          {% endif %}
+        </div>
+      </div>
     </div>
 
     <div class="d-flex justify-content-between align-items-center mb-2">
-      <h6 class="fw-bold small text-uppercase text-muted mb-0">Live Route Map</h6>
+      <h6 class="kpi-label mb-0">Live Route Map (OpenStreetMap)</h6>
       <span class="badge {{ freshness.badge_class }}">{{ freshness.label }}</span>
     </div>
-    <div class="tms-map-wrap mb-3">
-      <div id="publicTrackMap" class="tms-map-container tms-map-container--sm rounded border"></div>
+    <div class="tms-map-wrap mb-4">
+      <div id="publicTrackMap" class="tms-map-container tms-map-container--md rounded-3 border"></div>
     </div>
 
-    <h6 class="fw-bold small text-uppercase text-muted">Trip Updates</h6>
+    <h6 class="kpi-label mb-2">Trip Updates</h6>
     {% for t in trips %}
-      <div class="border rounded p-2 mb-2 small">
-        <div class="d-flex justify-content-between">
-          <strong>{{ t.trip_id }}</strong>
+      <div class="border rounded-3 p-3 mb-2 small" style="background: var(--tms-surface-subtle);">
+        <div class="d-flex justify-content-between align-items-center">
+          <strong class="font-mono">{{ t.trip_id }}</strong>
           <span class="badge bg-info-subtle text-info-emphasis">{{ t.get_status_display }}</span>
         </div>
-        <div class="text-muted">{{ t.starting_location }} -> {{ t.destination }}</div>
-        {% if t.actual_arrival %}<div>Delivered: {{ t.actual_arrival|date:"Y-m-d H:i" }}</div>{% endif %}
+        <div class="text-muted mt-1">{{ t.starting_location }} &rarr; {{ t.destination }}</div>
+        {% if t.actual_arrival %}<div class="text-success fw-semibold mt-1"><i class="bi bi-check-circle me-1"></i>Delivered: {{ t.actual_arrival|date:"Y-m-d H:i" }}</div>{% endif %}
       </div>
     {% empty %}
-      <p class="text-muted small">Trip dispatch is pending.</p>
+      <p class="text-muted small mb-0">Trip dispatch is pending.</p>
     {% endfor %}
-
-    {% if latest_log %}
-      <div class="alert alert-info small mt-2 mb-0">
-        <strong>Latest GPS Coordinate:</strong> ({{ latest_log.latitude }}, {{ latest_log.longitude }})
-        {% if latest_log.location_note %} — {{ latest_log.location_note }}{% endif %}
-        <div class="text-muted">{{ latest_log.recorded_at|date:"Y-m-d H:i" }}</div>
-      </div>
-    {% endif %}
   </div>
 </div>
 {% endblock %}
