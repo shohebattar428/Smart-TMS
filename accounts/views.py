@@ -621,8 +621,11 @@ def system_settings_view(request):
         {
             'name': 'Razorpay Payment Gateway',
             'configured': bool(settings.RAZORPAY_KEY_ID and settings.RAZORPAY_KEY_SECRET),
-            'env_var': 'RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET',
-            'purpose': 'Online customer invoice checkout',
+            'env_var': 'RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET',
+            'purpose': (
+                'Online Razorpay booking & invoice checkout'
+                + (' (Webhook signing active)' if getattr(settings, 'RAZORPAY_WEBHOOK_SECRET', '') else ' (Webhook signing inactive: set RAZORPAY_WEBHOOK_SECRET)')
+            ),
             'fallback': 'Manual/verified UPI, Bank Transfer, Cheque, and Cash payment recording.',
         },
         {

@@ -133,6 +133,34 @@ class Booking(models.Model):
     def loading_unloading_total(self):
         return ((self.loading_charges or Decimal('0.00')) + (self.unloading_charges or Decimal('0.00'))).quantize(Decimal('0.01'))
 
+    @property
+    def payment_status_label(self):
+        if self.status == self.Status.CANCELLED:
+            return 'Cancelled'
+        if self.total_charges > Decimal('0.00') and self.remaining_balance <= Decimal('0.00'):
+            return 'Paid'
+        if (self.advance_amount or Decimal('0.00')) > Decimal('0.00'):
+            return 'Partially Paid'
+        return 'Unpaid'
+
+    def sync_payments(self):
+        """Recompute advance_amount and remaining_balance from completed customer payments."""
+        if not self.pk:
+            return
+        from finance.models import Payment
+        completed = self.payments.filter(
+            party_type=Payment.PartyType.CUSTOMER,
+            status=Payment.Status.COMPLETED,
+        )
+        received = completed.exclude(
+            payment_category=Payment.Category.REFUND,
+        ).aggregate(total=models.Sum('amount'))['total'] or Decimal('0.00')
+        refunds = completed.filter(
+            payment_category=Payment.Category.REFUND,
+        ).aggregate(total=models.Sum('amount'))['total'] or Decimal('0.00')
+        self.advance_amount = max(received - refunds, Decimal('0.00')).quantize(Decimal('0.01'))
+        self.recalculate_totals()
+
     def recalculate_totals(self):
         self.total_charges = (
             (self.transport_charges or Decimal('0.00'))

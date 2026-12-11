@@ -25,8 +25,9 @@ from bookings.models import Booking, CustomerFeedback
 from customers.models import Customer
 from drivers.models import Driver
 from expenses.models import Expense, sync_fuel_expense
-from finance.models import Invoice, Payment
+from finance.models import Invoice, Payment, RazorpayTransaction
 from finance.pdf_utils import build_invoice_pdf, build_payment_receipt_pdf
+from finance.razorpay_service import is_razorpay_configured
 from fuel.models import FuelEntry
 from maintenance.models import MaintenanceRecord
 from notifications.models import Notification
@@ -413,6 +414,12 @@ def customer_portal(request):
         payment_category=Payment.Category.REFUND
     ).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
 
+    payable_invoices = invoices.filter(pending_amount__gt=0)
+    payable_bookings = bookings.exclude(status=Booking.Status.CANCELLED).filter(
+        remaining_balance__gt=0,
+    ).exclude(invoices__status__in=[Invoice.Status.UNPAID, Invoice.Status.PARTIALLY_PAID, Invoice.Status.PAID])
+    rzp_transactions = customer.razorpay_transactions.select_related('invoice', 'booking', 'payment').order_by('-created_at')[:8]
+
     return render(request, 'dashboard/customer_portal.html', {
         'customer': customer,
         'total_bookings': bookings.count(),
@@ -425,6 +432,10 @@ def customer_portal(request):
         'recent_bookings': bookings[:8],
         'recent_invoices': invoices[:6],
         'recent_payments': payments[:6],
+        'payable_invoices': payable_invoices[:6],
+        'payable_bookings': payable_bookings[:6],
+        'razorpay_transactions': rzp_transactions,
+        'razorpay_configured': is_razorpay_configured(),
     })
 
 
@@ -538,11 +549,18 @@ def customer_booking_detail(request, pk):
                 'recorded_at': pt.recorded_at.strftime('%Y-%m-%d %H:%M'),
             })
     freshness = compute_gps_freshness(latest_log.recorded_at if latest_log else None)
+    unpaid_invoice = invoices.filter(pending_amount__gt=0).first()
+    booking_payments = booking.payments.filter(party_type=Payment.PartyType.CUSTOMER).order_by('-payment_date', '-created_at')
+    booking_rzp_txs = booking.razorpay_transactions.select_related('payment', 'invoice').order_by('-created_at')[:8]
     return render(request, 'dashboard/customer_booking_detail.html', {
         'customer': customer,
         'booking': booking,
         'trips': trips,
         'invoices': invoices,
+        'unpaid_invoice': unpaid_invoice,
+        'booking_payments': booking_payments,
+        'booking_rzp_txs': booking_rzp_txs,
+        'razorpay_configured': is_razorpay_configured(),
         'latest_log': latest_log,
         'freshness': freshness,
         'gps_points_json': json.dumps(gps_points),
@@ -593,10 +611,13 @@ def customer_invoices(request):
         return render(request, 'dashboard/customer_invoices.html', {'customer': None})
     invoices = customer.invoices.exclude(status=Invoice.Status.CANCELLED).order_by('-invoice_date')
     payments = customer.payments.filter(party_type=Payment.PartyType.CUSTOMER).order_by('-payment_date')
+    rzp_transactions = customer.razorpay_transactions.select_related('invoice', 'booking', 'payment').order_by('-created_at')[:20]
     return render(request, 'dashboard/customer_invoices.html', {
         'customer': customer,
         'invoices': invoices,
         'payments': payments,
+        'rzp_transactions': rzp_transactions,
+        'razorpay_configured': is_razorpay_configured(),
     })
 
 
@@ -657,7 +678,8 @@ def customer_invoice_detail(request, pk):
         'customer': customer,
         'invoice': invoice,
         'payments': invoice.payments.order_by('-payment_date'),
-        'razorpay_configured': bool(settings.RAZORPAY_KEY_ID and settings.RAZORPAY_KEY_SECRET),
+        'rzp_transactions': invoice.razorpay_transactions.select_related('payment').order_by('-created_at')[:10],
+        'razorpay_configured': is_razorpay_configured(),
     })
 
 

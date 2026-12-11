@@ -173,6 +173,8 @@ DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='noreply@smarttms.loca
 GOOGLE_MAPS_API_KEY = config('GOOGLE_MAPS_API_KEY', default='')
 RAZORPAY_KEY_ID = config('RAZORPAY_KEY_ID', default='')
 RAZORPAY_KEY_SECRET = config('RAZORPAY_KEY_SECRET', default='')
+RAZORPAY_WEBHOOK_SECRET = config('RAZORPAY_WEBHOOK_SECRET', default='')
+RAZORPAY_CURRENCY = config('RAZORPAY_CURRENCY', default='INR')
 SMS_WEBHOOK_URL = config('SMS_WEBHOOK_URL', default='')
 WHATSAPP_WEBHOOK_URL = config('WHATSAPP_WEBHOOK_URL', default='')
 FASTAG_API_URL = config('FASTAG_API_URL', default='')

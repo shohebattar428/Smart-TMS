@@ -28,6 +28,66 @@
   <div class="col-6 col-md-4 col-xl-2"><div class="kpi-card kpi-danger"><div class="kpi-label">Outstanding</div><div class="kpi-value text-danger" data-countup="true">Rs.{{ outstanding|floatformat:2 }}</div></div></div>
 </div>
 
+{% if payable_invoices or payable_bookings %}
+<div class="card mb-4 border-info-subtle">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-lightning-charge-fill me-2 text-info"></i>Pay Outstanding Balances Online (Razorpay)</span>
+    {% if razorpay_configured %}
+      <span class="badge bg-success-subtle text-success">Instant Checkout Active</span>
+    {% else %}
+      <span class="badge bg-warning-subtle text-warning-emphasis">Manual UTR Fallback</span>
+    {% endif %}
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead><tr><th>Reference</th><th>Type</th><th>Details</th><th>Pending Amount</th><th class="text-end">Action</th></tr></thead>
+      <tbody>
+        {% for inv in payable_invoices %}
+        <tr>
+          <td class="fw-semibold font-mono"><a href="{% url 'dashboard:customer_invoice_detail' inv.pk %}" class="text-decoration-none">{{ inv.invoice_number }}</a></td>
+          <td><span class="badge bg-primary-subtle text-primary">Invoice</span></td>
+          <td>{% if inv.booking %}Booking {{ inv.booking.booking_id }}{% else %}Transport Invoice{% endif %} (Due: {{ inv.due_date|default:"-" }})</td>
+          <td class="fw-bold text-danger font-mono">Rs.{{ inv.pending_amount }}</td>
+          <td class="text-end text-nowrap">
+            {% if razorpay_configured %}
+            <button type="button"
+                    class="btn btn-primary btn-sm js-razorpay-quick-btn"
+                    data-target-type="invoice"
+                    data-target-id="{{ inv.pk }}"
+                    data-amount="{{ inv.pending_amount }}">
+              <i class="bi bi-credit-card me-1"></i>Pay Now
+            </button>
+            {% endif %}
+            <a href="{% url 'dashboard:customer_invoice_detail' inv.pk %}" class="btn btn-outline-secondary btn-sm">Details / Partial</a>
+          </td>
+        </tr>
+        {% endfor %}
+        {% for bk in payable_bookings %}
+        <tr>
+          <td class="fw-semibold font-mono"><a href="{% url 'dashboard:customer_booking_detail' bk.pk %}" class="text-decoration-none">{{ bk.booking_id }}</a></td>
+          <td><span class="badge bg-info-subtle text-info-emphasis">Booking</span></td>
+          <td>{{ bk.pickup_address|truncatechars:20 }} &rarr; {{ bk.delivery_address|truncatechars:20 }}</td>
+          <td class="fw-bold text-danger font-mono">Rs.{{ bk.remaining_balance }}</td>
+          <td class="text-end text-nowrap">
+            {% if razorpay_configured %}
+            <button type="button"
+                    class="btn btn-primary btn-sm js-razorpay-quick-btn"
+                    data-target-type="booking"
+                    data-target-id="{{ bk.pk }}"
+                    data-amount="{{ bk.remaining_balance }}">
+              <i class="bi bi-credit-card me-1"></i>Pay Now
+            </button>
+            {% endif %}
+            <a href="{% url 'dashboard:customer_booking_detail' bk.pk %}" class="btn btn-outline-secondary btn-sm">Details / Partial</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
 <div class="row g-3 mb-4">
   <div class="col-lg-7">
     <div class="card h-100">
@@ -107,5 +167,11 @@
     </table>
   </div>
 </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if customer and razorpay_configured %}
+  {% include 'partials/razorpay_checkout_modal.html' %}
 {% endif %}
 {% endblock %}

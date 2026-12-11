@@ -1,10 +1,13 @@
 {% extends 'base.html' %}
 {% block title %}Invoice {{ invoice.invoice_number }}{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="fw-bold mb-0">Invoice {{ invoice.invoice_number }}</h4>
-  <div class="d-flex gap-2">
-    <a href="?format=pdf" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-pdf"></i> Download PDF</a>
+<div class="tms-page-header">
+  <div>
+    <h4 class="tms-page-title font-mono">Invoice {{ invoice.invoice_number }} <span class="badge bg-primary ms-2">{{ invoice.get_status_display }}</span></h4>
+    <div class="small text-muted">LR: {{ invoice.lr_number }} | Date: {{ invoice.invoice_date }}</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="?format=pdf" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-pdf me-1"></i>Download PDF</a>
     <a href="{% url 'dashboard:customer_feedbacks' %}" class="btn btn-outline-primary btn-sm">Payment Query</a>
     <a href="{% url 'dashboard:customer_invoices' %}" class="btn btn-outline-secondary btn-sm">Back</a>
   </div>
@@ -16,38 +19,41 @@
       <div class="card-header">Invoice Summary</div>
       <div class="card-body small">
         <div class="row g-2 mb-3">
-          <div class="col-6"><strong>LR Number:</strong> {{ invoice.lr_number }}</div>
+          <div class="col-6"><strong>LR Number:</strong> <span class="font-mono">{{ invoice.lr_number }}</span></div>
           <div class="col-6"><strong>Date:</strong> {{ invoice.invoice_date }}</div>
           <div class="col-6"><strong>Due Date:</strong> {{ invoice.due_date|default:"-" }}</div>
           <div class="col-6"><strong>Status:</strong> {{ invoice.get_status_display }}</div>
         </div>
-        <table class="table table-sm">
-          <tr><td>Transport Charges</td><td class="text-end">Rs.{{ invoice.transport_charges }}</td></tr>
-          <tr><td>Loading & Unloading</td><td class="text-end">Rs.{{ invoice.loading_unloading_total }}</td></tr>
-          <tr><td>Additional Charges</td><td class="text-end">Rs.{{ invoice.additional_charges }}</td></tr>
-          <tr><td>Discount</td><td class="text-end">-Rs.{{ invoice.discount }}</td></tr>
-          <tr><td>Tax (GST)</td><td class="text-end">Rs.{{ invoice.tax_amount }}</td></tr>
-          <tr class="fw-bold"><td>Grand Total</td><td class="text-end">Rs.{{ invoice.total_amount }}</td></tr>
-          <tr class="text-success"><td>Paid Amount</td><td class="text-end">Rs.{{ invoice.paid_amount }}</td></tr>
-          <tr class="table-warning fw-bold"><td>Pending Balance</td><td class="text-end">Rs.{{ invoice.pending_amount }}</td></tr>
+        <table class="table table-sm mb-0">
+          <tr><td>Transport Charges</td><td class="text-end font-mono">Rs.{{ invoice.transport_charges }}</td></tr>
+          <tr><td>Loading &amp; Unloading</td><td class="text-end font-mono">Rs.{{ invoice.loading_unloading_total }}</td></tr>
+          <tr><td>Additional Charges</td><td class="text-end font-mono">Rs.{{ invoice.additional_charges }}</td></tr>
+          <tr><td>Discount</td><td class="text-end font-mono">-Rs.{{ invoice.discount }}</td></tr>
+          <tr><td>Tax (GST)</td><td class="text-end font-mono">Rs.{{ invoice.tax_amount }}</td></tr>
+          <tr class="fw-bold"><td>Grand Total</td><td class="text-end font-mono">Rs.{{ invoice.total_amount }}</td></tr>
+          <tr class="text-success"><td>Paid Amount</td><td class="text-end font-mono">Rs.{{ invoice.paid_amount }}</td></tr>
+          <tr class="table-warning fw-bold"><td>Pending Balance</td><td class="text-end font-mono text-danger">Rs.{{ invoice.pending_amount }}</td></tr>
         </table>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-header">Payments Applied</div>
+    <div class="card mb-3">
+      <div class="card-header">Verified Payments Applied</div>
       <div class="table-responsive">
-        <table class="table table-sm mb-0 small">
+        <table class="table table-hover table-sm mb-0 small">
           <thead><tr><th>Receipt</th><th>Date</th><th>Method</th><th>Amount</th><th>Status</th><th></th></tr></thead>
           <tbody>
             {% for p in payments %}
             <tr>
-              <td>{{ p.receipt_number }}</td>
+              <td class="font-mono fw-semibold">{{ p.receipt_number }}</td>
               <td>{{ p.payment_date }}</td>
               <td>{{ p.get_payment_method_display }}</td>
-              <td class="fw-bold">Rs.{{ p.amount }}</td>
-              <td>{{ p.get_status_display }}</td>
-              <td class="text-end"><a href="{% url 'dashboard:customer_payment_receipt' p.pk %}?format=pdf" class="btn btn-outline-danger btn-sm py-0">Receipt</a></td>
+              <td class="fw-bold font-mono">Rs.{{ p.amount }}</td>
+              <td><span class="badge {% if p.status == 'completed' %}bg-success-subtle text-success{% elif p.status == 'pending' %}bg-warning-subtle text-warning-emphasis{% else %}bg-danger-subtle text-danger{% endif %}">{{ p.get_status_display }}</span></td>
+              <td class="text-end text-nowrap">
+                <a href="{% url 'dashboard:customer_payment_receipt' p.pk %}" class="btn btn-outline-secondary btn-sm py-0"><i class="bi bi-receipt"></i></a>
+                <a href="{% url 'dashboard:customer_payment_receipt' p.pk %}?format=pdf" class="btn btn-outline-danger btn-sm py-0">PDF</a>
+              </td>
             </tr>
             {% empty %}
             <tr><td colspan="6" class="text-center text-muted py-3">No payments yet.</td></tr>
@@ -56,42 +62,104 @@
         </table>
       </div>
     </div>
-  </div>
 
-  <div class="col-lg-5">
-    {% if invoice.pending_amount > 0 %}
-    <div class="card mb-3">
-      <div class="card-header">Submit Payment Reference</div>
-      <div class="card-body">
-        {% if not razorpay_configured %}
-          <div class="alert alert-info small">
-            Online Razorpay gateway keys are not configured in <code>.env</code>. Submit your UPI / Bank Transfer / NEFT reference below for finance verification.
-          </div>
-        {% endif %}
-        <form method="post">
-          {% csrf_token %}
-          <div class="mb-2">
-            <label class="form-label small fw-semibold">Amount (Rs.)</label>
-            <input type="number" step="0.01" max="{{ invoice.pending_amount }}" name="amount" class="form-control" value="{{ invoice.pending_amount }}" required>
-          </div>
-          <div class="mb-2">
-            <label class="form-label small fw-semibold">Payment Method</label>
-            <select name="payment_method" class="form-select">
-              <option value="upi">UPI</option>
-              <option value="bank_transfer">Bank Transfer</option>
-              <option value="online">Online Payment</option>
-              <option value="cheque">Cheque</option>
-            </select>
-          </div>
-          <div class="mb-3">
-            <label class="form-label small fw-semibold">UTR / Transaction Reference *</label>
-            <input type="text" name="reference_number" class="form-control" required placeholder="Enter transaction ID">
-          </div>
-          <button type="submit" class="btn btn-primary w-100">Submit Payment Reference</button>
-        </form>
+    {% if rzp_transactions %}
+    <div class="card">
+      <div class="card-header">Razorpay Gateway Activity</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead><tr><th>Date</th><th>Order ID</th><th>Method</th><th>Amount</th><th>Status</th><th>Note</th></tr></thead>
+          <tbody>
+            {% for tx in rzp_transactions %}
+            <tr>
+              <td class="text-nowrap">{{ tx.created_at|date:"Y-m-d H:i" }}</td>
+              <td class="font-mono">{{ tx.razorpay_order_id }}</td>
+              <td class="text-uppercase font-mono">{{ tx.gateway_method|default:"-" }}</td>
+              <td class="font-mono fw-bold">Rs.{{ tx.amount }}</td>
+              <td><span class="badge {{ tx.status_badge_class }}">{{ tx.get_gateway_status_display }}</span></td>
+              <td class="text-muted">{{ tx.failure_reason|truncatechars:35|default:tx.razorpay_payment_id|default:"-" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
     </div>
     {% endif %}
   </div>
+
+  <div class="col-lg-5">
+    {% if invoice.pending_amount > 0 %}
+      {% if razorpay_configured %}
+      <div class="card mb-3 border-info-subtle">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><i class="bi bi-shield-lock-fill me-2 text-info"></i>Pay Online via Razorpay</span>
+          <span class="badge bg-success-subtle text-success">Instant Verification</span>
+        </div>
+        <div class="card-body">
+          <div class="p-3 rounded-3 border mb-3" style="background: var(--tms-surface-subtle);">
+            <div class="kpi-label">Eligible Balance</div>
+            <div class="fs-4 fw-bold text-danger font-mono">Rs.{{ invoice.pending_amount }}</div>
+            <div class="small text-muted">UPI, Cards, NetBanking &amp; Wallets supported via Razorpay Checkout.</div>
+          </div>
+          <form class="js-razorpay-pay-form" data-target-type="invoice" data-target-id="{{ invoice.pk }}" data-default-amount="{{ invoice.pending_amount }}">
+            {% csrf_token %}
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Payment Amount (Full or Partial, Rs.) *</label>
+              <input type="number" step="0.01" min="1.00" max="{{ invoice.pending_amount }}" name="amount" class="form-control font-mono fw-semibold" value="{{ invoice.pending_amount }}" required>
+            </div>
+            <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
+              <i class="bi bi-credit-card me-1"></i>Pay Now with Razorpay
+            </button>
+          </form>
+        </div>
+      </div>
+      {% else %}
+      <div class="alert alert-info small">
+        Online Razorpay gateway keys are not configured in <code>.env</code>. Submit your UPI / Bank Transfer / NEFT reference below for finance verification.
+      </div>
+      {% endif %}
+
+      <div class="card mb-3">
+        <div class="card-header">Submit Manual Payment Reference (UPI / NEFT / Cheque)</div>
+        <div class="card-body">
+          <form method="post">
+            {% csrf_token %}
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Amount (Rs.)</label>
+              <input type="number" step="0.01" min="0.01" max="{{ invoice.pending_amount }}" name="amount" class="form-control" value="{{ invoice.pending_amount }}" required>
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Payment Method</label>
+              <select name="payment_method" class="form-select">
+                <option value="upi">UPI</option>
+                <option value="bank_transfer">Bank Transfer</option>
+                <option value="online">Online Payment</option>
+                <option value="cheque">Cheque</option>
+              </select>
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">UTR / Transaction Reference *</label>
+              <input type="text" name="reference_number" class="form-control" required placeholder="Enter transaction ID">
+            </div>
+            <button type="submit" class="btn btn-outline-primary w-100">Submit Payment Reference</button>
+          </form>
+        </div>
+      </div>
+    {% else %}
+      <div class="card border-success-subtle">
+        <div class="card-body text-center py-4">
+          <i class="bi bi-patch-check-fill text-success fs-1 d-block mb-2"></i>
+          <h6 class="fw-bold mb-1">Invoice Paid in Full</h6>
+          <p class="text-muted small mb-0">No outstanding balance remains on {{ invoice.invoice_number }}.</p>
+        </div>
+      </div>
+    {% endif %}
+  </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+{% if razorpay_configured and invoice.pending_amount > 0 %}
+  {% include 'partials/razorpay_checkout_modal.html' %}
+{% endif %}
 {% endblock %}

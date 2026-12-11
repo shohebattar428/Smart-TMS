@@ -105,6 +105,11 @@
       <a class="nav-link {% if request.resolver_match.url_name == 'payment_list' %}active{% endif %}" href="{% url 'finance:payment_list' %}">
         <i class="bi bi-credit-card"></i> Payments
       </a>
+      {% if user.effective_role in 'super_admin,admin,accountant' %}
+      <a class="nav-link {% if request.resolver_match.url_name == 'razorpay_transactions' %}active{% endif %}" href="{% url 'finance:razorpay_transactions' %}">
+        <i class="bi bi-shield-check"></i> Razorpay Gateway
+      </a>
+      {% endif %}
       <a class="nav-link {% if request.resolver_match.url_name == 'salaries' %}active{% endif %}" href="{% url 'drivers:salaries' %}">
         <i class="bi bi-wallet2"></i> Driver Salaries
       </a>

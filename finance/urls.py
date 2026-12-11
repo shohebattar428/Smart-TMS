@@ -18,6 +18,13 @@ urlpatterns = [
     path('payments/<int:pk>/receipt/', views.payment_receipt, name='payment_receipt'),
     path('payments/<int:pk>/verify/', views.payment_verify, name='payment_verify'),
 
+    path('razorpay/transactions/', views.razorpay_transactions, name='razorpay_transactions'),
+    path('razorpay/transactions/<int:pk>/reconcile/', views.razorpay_reconcile, name='razorpay_reconcile'),
+    path('razorpay/create-order/', views.razorpay_create_order, name='razorpay_create_order'),
+    path('razorpay/verify/', views.razorpay_verify_payment, name='razorpay_verify'),
+    path('razorpay/fail/', views.razorpay_payment_failed, name='razorpay_fail'),
+    path('razorpay/webhook/', views.razorpay_webhook, name='razorpay_webhook'),
+
     path('dashboard/', views.finance_dashboard, name='dashboard'),
     path('cash-flow/', views.cash_flow_report, name='cash_flow'),
     path('reminders/', views.payment_reminders_view, name='payment_reminders'),

@@ -25,6 +25,15 @@
           <td class="text-danger fw-bold">Rs.{{ inv.pending_amount }}</td>
           <td><span class="badge bg-primary-subtle text-primary">{{ inv.get_status_display }}</span></td>
           <td class="text-end text-nowrap">
+            {% if razorpay_configured and inv.pending_amount > 0 %}
+            <button type="button"
+                    class="btn btn-primary btn-sm js-razorpay-quick-btn"
+                    data-target-type="invoice"
+                    data-target-id="{{ inv.pk }}"
+                    data-amount="{{ inv.pending_amount }}">
+              <i class="bi bi-credit-card me-1"></i>Pay Now
+            </button>
+            {% endif %}
             <a href="{% url 'dashboard:customer_invoice_detail' inv.pk %}" class="btn btn-outline-primary btn-sm">View / Pay</a>
             <a href="{% url 'dashboard:customer_invoice_detail' inv.pk %}?format=pdf" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-pdf"></i> PDF</a>
           </td>
@@ -64,4 +73,41 @@
     </table>
   </div>
 </div>
+
+{% if rzp_transactions %}
+<div class="card mt-4">
+  <div class="card-header"><i class="bi bi-shield-check me-2 text-info"></i>Online Razorpay Transaction Attempts</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 small">
+      <thead><tr><th>Date</th><th>Order ID</th><th>Payment ID</th><th>For</th><th>Method</th><th>Amount</th><th>Status</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for tx in rzp_transactions %}
+        <tr>
+          <td class="text-nowrap">{{ tx.created_at|date:"Y-m-d H:i" }}</td>
+          <td class="font-mono">{{ tx.razorpay_order_id }}</td>
+          <td class="font-mono">{{ tx.razorpay_payment_id|default:"-" }}</td>
+          <td class="font-mono">{{ tx.target_reference }}</td>
+          <td class="text-uppercase font-mono">{{ tx.gateway_method|default:"-" }}</td>
+          <td class="fw-bold font-mono">Rs.{{ tx.amount }}</td>
+          <td><span class="badge {{ tx.status_badge_class }}">{{ tx.get_gateway_status_display }}</span></td>
+          <td>
+            {% if tx.payment %}
+              <a href="{% url 'dashboard:customer_payment_receipt' tx.payment.pk %}" class="btn btn-outline-secondary btn-sm py-0">{{ tx.payment.receipt_number }}</a>
+            {% elif tx.failure_reason %}
+              <span class="text-danger">{{ tx.failure_reason|truncatechars:40 }}</span>
+            {% else %}-{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if razorpay_configured %}
+  {% include 'partials/razorpay_checkout_modal.html' %}
+{% endif %}
 {% endblock %}

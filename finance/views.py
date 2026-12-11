@@ -1,13 +1,17 @@
 from datetime import date, timedelta
 from decimal import Decimal
 import json
+from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q, Sum
-from django.http import HttpResponse
-from django.shortcuts import redirect, render
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
 
 from accounts.models import ActivityLog, User
 from accounts.permissions import (
@@ -33,8 +37,24 @@ from customers.models import Customer
 from customers.views import build_customer_ledger
 from drivers.models import Driver, DriverSalaryRecord
 from expenses.models import Expense
-from finance.models import Invoice, Payment, PaymentReminderConfig, record_customer_payment_atomic
+from finance.models import (
+    Invoice,
+    Payment,
+    PaymentReminderConfig,
+    RazorpayTransaction,
+    RazorpayWebhookLog,
+    record_customer_payment_atomic,
+)
 from finance.pdf_utils import build_invoice_pdf, build_payment_receipt_pdf
+from finance.razorpay_service import (
+    create_razorpay_order_for_target,
+    is_razorpay_configured,
+    is_webhook_configured,
+    process_razorpay_webhook_event,
+    reconcile_razorpay_transaction,
+    record_failed_razorpay_payment,
+    verify_and_capture_checkout_payment,
+)
 from finance.services import build_cash_flow_ledger, get_or_create_reminder_config, run_payment_reminders
 from notifications.models import Notification
 from notifications.services import notify_user
@@ -324,6 +344,8 @@ def payment_list(request):
             | Q(driver__full_name__icontains=q)
             | Q(vehicle__registration_number__icontains=q)
             | Q(invoice__invoice_number__icontains=q)
+            | Q(gateway_order_id__icontains=q)
+            | Q(gateway_payment_id__icontains=q)
         )
     if party_type:
         qs = qs.filter(party_type=party_type)
@@ -913,3 +935,280 @@ def payment_reminders_view(request):
         'all_pending_invoices': invoices_qs[:30],
         'reminder_history': reminder_history,
     })
+
+
+# ==================== RAZORPAY GATEWAY WORKFLOWS ====================
+
+@role_required(User.Role.CUSTOMER)
+@require_POST
+def razorpay_create_order(request):
+    """Create a Razorpay Order strictly on the backend for the logged-in customer's invoice or booking."""
+    customer = Customer.objects.filter(user=request.user).select_related('organization', 'branch').first()
+    if not customer:
+        return JsonResponse({'error': 'No customer profile is linked to your account.'}, status=403)
+
+    if not is_razorpay_configured():
+        return JsonResponse({'error': 'Razorpay online payments are currently not configured.'}, status=503)
+
+    try:
+        payload = json.loads(request.body.decode('utf-8')) if request.content_type == 'application/json' else request.POST
+    except ValueError:
+        return JsonResponse({'error': 'Invalid request payload.'}, status=400)
+
+    target_type = str(payload.get('target_type', '')).strip().lower()
+    target_id = parse_int(payload.get('target_id'))
+    raw_amount = str(payload.get('amount', '')).strip()
+
+    if not target_id or target_type not in ('invoice', 'booking'):
+        return JsonResponse({'error': 'Please specify a valid invoice or booking to pay.'}, status=400)
+
+    invoice = None
+    booking = None
+    if target_type == 'invoice':
+        invoice = get_object_or_404(
+            Invoice.objects.select_related('customer', 'organization', 'branch', 'booking'),
+            pk=target_id,
+            customer=customer,
+            organization=customer.organization,
+        )
+        default_amount = invoice.pending_amount
+    else:
+        booking = get_object_or_404(
+            Booking.objects.select_related('customer', 'organization', 'branch'),
+            pk=target_id,
+            customer=customer,
+            organization=customer.organization,
+        )
+        # If an active non-cancelled invoice with pending balance exists for this booking, pay the invoice
+        active_inv = booking.invoices.exclude(status=Invoice.Status.CANCELLED).filter(pending_amount__gt=0).order_by('-invoice_date').first()
+        if active_inv:
+            invoice = active_inv
+            default_amount = invoice.pending_amount
+        else:
+            default_amount = booking.remaining_balance
+
+    amount = parse_decimal(raw_amount) if raw_amount else default_amount
+    if amount is None:
+        return JsonResponse({'error': 'Enter a valid numeric payment amount.'}, status=400)
+
+    try:
+        tx = create_razorpay_order_for_target(
+            user=request.user,
+            customer=customer,
+            invoice=invoice,
+            booking=booking,
+            amount=amount,
+            notes=str(payload.get('notes', '')).strip()[:200],
+        )
+    except ValueError as exc:
+        return JsonResponse({'error': str(exc)}, status=400)
+    except Exception as exc:
+        return JsonResponse({'error': f'Unable to initiate Razorpay order: {exc}'}, status=502)
+
+    target_label = tx.invoice.invoice_number if tx.invoice else tx.booking.booking_id
+    return JsonResponse({
+        'tx_id': tx.pk,
+        'order_id': tx.razorpay_order_id,
+        'amount': tx.amount_paise,
+        'display_amount': f'{tx.amount:.2f}',
+        'currency': tx.currency,
+        'key_id': settings.RAZORPAY_KEY_ID,
+        'name': customer.organization.name,
+        'description': f'Payment for {target_label}',
+        'target_type': 'invoice' if tx.invoice else 'booking',
+        'target_reference': target_label,
+        'prefill': {
+            'name': customer.name,
+            'email': customer.email or request.user.email or '',
+            'contact': customer.mobile or request.user.phone or '',
+        },
+    })
+
+
+@role_required(User.Role.CUSTOMER)
+@require_POST
+def razorpay_verify_payment(request):
+    """Verify Razorpay Checkout signature on backend and atomically settle invoice/booking balances."""
+    customer = Customer.objects.filter(user=request.user).select_related('organization').first()
+    if not customer:
+        return JsonResponse({'error': 'No customer profile is linked to your account.'}, status=403)
+
+    try:
+        payload = json.loads(request.body.decode('utf-8')) if request.content_type == 'application/json' else request.POST
+    except ValueError:
+        return JsonResponse({'error': 'Invalid request payload.'}, status=400)
+
+    order_id = str(payload.get('razorpay_order_id', '')).strip()
+    payment_id = str(payload.get('razorpay_payment_id', '')).strip()
+    signature = str(payload.get('razorpay_signature', '')).strip()
+
+    if not order_id:
+        return JsonResponse({'error': 'Missing Razorpay order identifier.'}, status=400)
+
+    tx = get_object_or_404(
+        RazorpayTransaction.objects.select_related('customer', 'invoice', 'booking', 'organization'),
+        razorpay_order_id=order_id,
+        customer=customer,
+        organization=customer.organization,
+    )
+
+    try:
+        updated_tx, payment, created = verify_and_capture_checkout_payment(
+            rzp_tx=tx,
+            razorpay_order_id=order_id,
+            razorpay_payment_id=payment_id,
+            razorpay_signature=signature,
+            actor_user=request.user,
+        )
+    except Exception as exc:
+        return JsonResponse({'status': 'failed', 'error': str(exc)}, status=400)
+
+    return JsonResponse({
+        'status': 'captured',
+        'created': created,
+        'receipt_number': payment.receipt_number,
+        'payment_id': updated_tx.razorpay_payment_id,
+        'amount': f'{updated_tx.amount:.2f}',
+        'receipt_url': reverse('dashboard:customer_payment_receipt', args=[payment.pk]),
+        'receipt_pdf_url': reverse('dashboard:customer_payment_receipt', args=[payment.pk]) + '?format=pdf',
+        'message': f'Payment confirmed! Receipt {payment.receipt_number} generated.',
+    })
+
+
+@role_required(User.Role.CUSTOMER)
+@require_POST
+def razorpay_payment_failed(request):
+    """Safely record a client-reported Razorpay failure for audit without altering paid balances."""
+    customer = Customer.objects.filter(user=request.user).first()
+    if not customer:
+        return JsonResponse({'error': 'Unauthorized.'}, status=403)
+
+    try:
+        payload = json.loads(request.body.decode('utf-8')) if request.content_type == 'application/json' else request.POST
+    except ValueError:
+        return JsonResponse({'error': 'Invalid payload.'}, status=400)
+
+    order_id = str(payload.get('razorpay_order_id', '')).strip()
+    if not order_id:
+        return JsonResponse({'error': 'Missing order ID.'}, status=400)
+
+    tx = get_object_or_404(
+        RazorpayTransaction,
+        razorpay_order_id=order_id,
+        customer=customer,
+        organization=customer.organization,
+    )
+    updated_tx = record_failed_razorpay_payment(
+        tx,
+        razorpay_payment_id=str(payload.get('razorpay_payment_id', '')).strip()[:100],
+        failure_code=str(payload.get('error_code', '')).strip()[:100],
+        failure_reason=str(payload.get('error_description', '')).strip()[:400],
+    )
+    return JsonResponse({'status': 'recorded', 'gateway_status': updated_tx.gateway_status})
+
+
+@csrf_exempt
+@require_POST
+def razorpay_webhook(request):
+    """Verified Razorpay webhook receiver handling payment.captured, payment.failed & order.paid."""
+    sig = request.headers.get('X-Razorpay-Signature', '')
+    event_id = request.headers.get('X-Razorpay-Event-Id', '')
+    code, body = process_razorpay_webhook_event(request.body, sig, event_id_header=event_id)
+    return JsonResponse(body, status=code)
+
+
+@role_required(*FINANCE_ROLES)
+def razorpay_transactions(request):
+    """Accountant & Administrator Razorpay Gateway Monitor & Reconciliation."""
+    qs = scope_queryset_to_org(
+        RazorpayTransaction.objects.select_related('customer', 'booking', 'invoice', 'payment', 'organization'),
+        request,
+    )
+    q = request.GET.get('q', '').strip()
+    status = request.GET.get('status', '').strip()
+    date_from = request.GET.get('date_from', '').strip()
+    date_to = request.GET.get('date_to', '').strip()
+    df_parsed = parse_date_safe(date_from)
+    dt_parsed = parse_date_safe(date_to)
+
+    if q:
+        qs = qs.filter(
+            Q(razorpay_order_id__icontains=q)
+            | Q(razorpay_payment_id__icontains=q)
+            | Q(receipt_ref__icontains=q)
+            | Q(customer__name__icontains=q)
+            | Q(invoice__invoice_number__icontains=q)
+            | Q(booking__booking_id__icontains=q)
+            | Q(payment__receipt_number__icontains=q)
+        )
+    if status:
+        qs = qs.filter(gateway_status=status)
+    if df_parsed:
+        qs = qs.filter(created_at__date__gte=df_parsed)
+    if dt_parsed:
+        qs = qs.filter(created_at__date__lte=dt_parsed)
+
+    captured_total = qs.filter(gateway_status=RazorpayTransaction.GatewayStatus.CAPTURED).aggregate(
+        total=Sum('amount')
+    )['total'] or Decimal('0.00')
+    captured_count = qs.filter(gateway_status=RazorpayTransaction.GatewayStatus.CAPTURED).count()
+    failed_count = qs.filter(gateway_status=RazorpayTransaction.GatewayStatus.FAILED).count()
+    pending_count = qs.filter(
+        gateway_status__in=[
+            RazorpayTransaction.GatewayStatus.CREATED,
+            RazorpayTransaction.GatewayStatus.PENDING,
+            RazorpayTransaction.GatewayStatus.AUTHORIZED,
+        ]
+    ).count()
+
+    webhook_logs = scope_queryset_to_org(
+        RazorpayWebhookLog.objects.select_related('organization'),
+        request,
+    )[:15]
+    if request.user.is_super_admin and not get_active_organization(request):
+        webhook_logs = RazorpayWebhookLog.objects.select_related('organization').all()[:15]
+
+    paginator = Paginator(qs, 20)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    return render(request, 'finance/razorpay_transactions.html', {
+        'page_obj': page_obj,
+        'status_choices': RazorpayTransaction.GatewayStatus.choices,
+        'captured_total': captured_total,
+        'captured_count': captured_count,
+        'failed_count': failed_count,
+        'pending_count': pending_count,
+        'webhook_logs': webhook_logs,
+        'razorpay_configured': is_razorpay_configured(),
+        'webhook_configured': is_webhook_configured(),
+        'q': q,
+        'status': status,
+        'date_from': date_from,
+        'date_to': date_to,
+    })
+
+
+@role_required(*FINANCE_ROLES)
+@require_POST
+def razorpay_reconcile(request, pk):
+    """Server-side Razorpay order reconciliation triggered by Finance staff."""
+    tx = get_org_object_or_404(RazorpayTransaction, request, pk=pk)
+    if not is_razorpay_configured():
+        messages.error(request, 'Razorpay credentials are not configured.')
+        return redirect('finance:razorpay_transactions')
+    try:
+        updated_tx, payment, created = reconcile_razorpay_transaction(tx, actor_user=request.user)
+        if updated_tx.gateway_status == RazorpayTransaction.GatewayStatus.CAPTURED:
+            messages.success(
+                request,
+                f'Reconciled {updated_tx.razorpay_order_id}: Captured (Receipt {payment.receipt_number}).'
+                if created else f'Order {updated_tx.razorpay_order_id} is already captured ({payment.receipt_number}).',
+            )
+        else:
+            messages.info(
+                request,
+                f'Reconciled {updated_tx.razorpay_order_id}: Current gateway status is {updated_tx.get_gateway_status_display()}.',
+            )
+    except Exception as exc:
+        messages.error(request, f'Reconciliation failed: {exc}')
+    return redirect('finance:razorpay_transactions')

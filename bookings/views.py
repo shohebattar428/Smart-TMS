@@ -207,6 +207,7 @@ def booking_create(request):
                         payment_category=Payment.Category.ADVANCE,
                         notes=f'Advance received on booking {booking.booking_id}',
                         user=request.user,
+                        booking_initial_advance_included=True,
                     )
                 log_activity(request, ActivityLog.Action.CREATE, 'bookings', f'Created booking {booking.booking_id}', obj=booking)
                 if customer.user:

@@ -1,0 +1,158 @@
+{% extends 'base.html' %}
+{% block title %}Razorpay Gateway Monitor{% endblock %}
+{% block content %}
+<div class="tms-page-header">
+  <div>
+    <h4 class="tms-page-title"><i class="bi bi-shield-check text-primary"></i>Razorpay Online Transactions</h4>
+    <p class="text-muted small mb-0">Server-verified online orders, gateway captures, failure diagnostics, reconciliation &amp; webhook logs.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'finance:payment_list' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-credit-card me-1"></i>All Payments</a>
+    <a href="{% url 'finance:dashboard' %}" class="btn btn-outline-primary btn-sm">Finance Dashboard</a>
+  </div>
+</div>
+
+<!-- Gateway Status Banner -->
+<div class="row g-2 mb-3">
+  <div class="col-md-6">
+    <div class="p-2 px-3 rounded-3 border d-flex justify-content-between align-items-center small" style="background: var(--tms-surface-subtle);">
+      <span><i class="bi bi-key me-1 text-primary"></i>Checkout Gateway Keys</span>
+      {% if razorpay_configured %}
+        <span class="badge bg-success-subtle text-success">Configured</span>
+      {% else %}
+        <span class="badge bg-warning-subtle text-warning-emphasis">Not Configured</span>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="p-2 px-3 rounded-3 border d-flex justify-content-between align-items-center small" style="background: var(--tms-surface-subtle);">
+      <span><i class="bi bi-broadcast me-1 text-info"></i>Webhook Signing (<code>/finance/razorpay/webhook/</code>)</span>
+      {% if webhook_configured %}
+        <span class="badge bg-success-subtle text-success">Signature Verification Active</span>
+      {% else %}
+        <span class="badge bg-warning-subtle text-warning-emphasis">Webhook Secret Unset (Disabled)</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- KPIs -->
+<div class="row g-3 mb-3 tms-stagger">
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-success"><div class="kpi-label">Captured Total</div><div class="kpi-value text-success" data-countup="true">Rs.{{ captured_total|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-info"><div class="kpi-label">Captured Orders</div><div class="kpi-value" data-countup="true">{{ captured_count }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-warning"><div class="kpi-label">Created / Pending</div><div class="kpi-value" data-countup="true">{{ pending_count }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-danger"><div class="kpi-label">Failed Attempts</div><div class="kpi-value text-danger" data-countup="true">{{ failed_count }}</div></div></div>
+</div>
+
+<!-- Filters -->
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-3"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Order ID, Payment ID, Customer, Inv/BK..."></div>
+      <div class="col-md-3">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All Gateway Status</option>
+          {% for val, lbl in status_choices %}<option value="{{ val }}" {% if status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2"><input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm"></div>
+      <div class="col-md-2"><input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm"></div>
+      <div class="col-md-2 d-flex gap-1">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'finance:razorpay_transactions' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Transactions Table -->
+<div class="card mb-4">
+  <div class="card-header">Razorpay Orders &amp; Gateway Transactions</div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Order ID / Payment ID</th>
+          <th>Customer</th>
+          <th>Target (Inv / Booking)</th>
+          <th>Method</th>
+          <th>Amount</th>
+          <th>Status</th>
+          <th>Receipt / Details</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tx in page_obj %}
+        <tr>
+          <td class="text-nowrap">{{ tx.created_at|date:"Y-m-d H:i" }}</td>
+          <td>
+            <div class="font-mono fw-semibold">{{ tx.razorpay_order_id }}</div>
+            {% if tx.razorpay_payment_id %}<div class="text-muted font-mono" style="font-size: 0.74rem;">{{ tx.razorpay_payment_id }}</div>{% endif %}
+          </td>
+          <td><a href="{% url 'customers:detail' tx.customer.pk %}" class="text-decoration-none fw-semibold">{{ tx.customer.name }}</a></td>
+          <td>
+            {% if tx.invoice %}
+              <a href="{% url 'finance:invoice_detail' tx.invoice.pk %}" class="font-mono text-decoration-none">{{ tx.invoice.invoice_number }}</a>
+            {% elif tx.booking %}
+              <a href="{% url 'bookings:detail' tx.booking.pk %}" class="font-mono text-decoration-none">{{ tx.booking.booking_id }}</a>
+            {% else %}-{% endif %}
+          </td>
+          <td class="text-uppercase font-mono">{{ tx.gateway_method|default:"-" }}</td>
+          <td class="fw-bold font-mono">Rs.{{ tx.amount }}</td>
+          <td><span class="badge {{ tx.status_badge_class }}">{{ tx.get_gateway_status_display }}</span></td>
+          <td>
+            {% if tx.payment %}
+              <a href="{% url 'finance:payment_receipt' tx.payment.pk %}" class="btn btn-outline-secondary btn-sm py-0 font-mono">{{ tx.payment.receipt_number }}</a>
+            {% elif tx.failure_reason %}
+              <span class="text-danger" style="font-size: 0.76rem;">{{ tx.failure_code }}: {{ tx.failure_reason|truncatechars:45 }}</span>
+            {% else %}
+              <span class="text-muted">Awaiting capture</span>
+            {% endif %}
+          </td>
+          <td class="text-end text-nowrap">
+            {% if tx.gateway_status != 'captured' and tx.gateway_status != 'refunded' %}
+            <form method="post" action="{% url 'finance:razorpay_reconcile' tx.pk %}" class="d-inline">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-primary btn-sm py-0" title="Sync status from Razorpay API">
+                <i class="bi bi-arrow-repeat me-1"></i>Reconcile
+              </button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9">{% include 'partials/empty_state.html' with title="No Razorpay transactions yet" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+
+<!-- Recent Webhook Logs -->
+<div class="card mt-4">
+  <div class="card-header"><i class="bi bi-terminal me-2 text-info"></i>Recent Webhook Audit Logs (Sanitized)</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0 small">
+      <thead><tr><th>Received</th><th>Event</th><th>Order ID</th><th>Payment ID</th><th>Verified</th><th>Result</th><th>Note</th></tr></thead>
+      <tbody>
+        {% for log in webhook_logs %}
+        <tr>
+          <td class="text-nowrap">{{ log.received_at|date:"Y-m-d H:i:s" }}</td>
+          <td class="font-mono">{{ log.event_type|default:"-" }}</td>
+          <td class="font-mono">{{ log.razorpay_order_id|default:"-" }}</td>
+          <td class="font-mono">{{ log.razorpay_payment_id|default:"-" }}</td>
+          <td>{% if log.signature_verified %}<span class="badge bg-success-subtle text-success">Yes</span>{% else %}<span class="badge bg-danger-subtle text-danger">No</span>{% endif %}</td>
+          <td><span class="badge bg-secondary-subtle text-secondary">{{ log.processing_status }}</span></td>
+          <td class="text-muted">{{ log.error_message|truncatechars:50|default:"-" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-3">No webhook events received yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

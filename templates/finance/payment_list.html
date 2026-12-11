@@ -1,9 +1,14 @@
 {% extends 'base.html' %}
 {% block title %}Payments{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <h4 class="fw-bold mb-0"><i class="bi bi-credit-card me-2 text-primary"></i>Payment Management</h4>
-  <a href="{% url 'finance:payment_create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Record Payment</a>
+<div class="tms-page-header">
+  <h4 class="tms-page-title"><i class="bi bi-credit-card text-primary"></i>Payment Management</h4>
+  <div class="d-flex gap-2">
+    {% if user.effective_role in 'super_admin,admin,accountant' %}
+      <a href="{% url 'finance:razorpay_transactions' %}" class="btn btn-outline-info btn-sm"><i class="bi bi-shield-check me-1"></i>Razorpay Monitor</a>
+    {% endif %}
+    <a href="{% url 'finance:payment_create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Record Payment</a>
+  </div>
 </div>
 
 <div class="row g-3 mb-3">
@@ -54,7 +59,10 @@
             {% else %}-{% endif %}
           </td>
           <td>{{ p.get_payment_category_display }}</td>
-          <td>{{ p.get_payment_method_display }}</td>
+          <td>
+            {{ p.get_payment_method_display }}
+            {% if p.gateway_payment_id %}<div class="text-muted font-mono" style="font-size: 0.72rem;">{{ p.gateway_payment_id }}</div>{% endif %}
+          </td>
           <td class="fw-bold">Rs.{{ p.amount }}</td>
           <td><span class="badge {% if p.status == 'completed' %}bg-success-subtle text-success{% elif p.status == 'pending' %}bg-warning-subtle text-warning-emphasis{% else %}bg-danger-subtle text-danger{% endif %}">{{ p.get_status_display }}</span></td>
           <td class="text-end text-nowrap">

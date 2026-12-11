@@ -44,7 +44,7 @@
           <div class="col-md-3"><strong>Transport:</strong> Rs.{{ booking.transport_charges }}</div>
           <div class="col-md-3"><strong>Loading/Unloading:</strong> Rs.{{ booking.loading_unloading_total }}</div>
           <div class="col-md-3"><strong>Total Charges:</strong> Rs.{{ booking.total_charges }}</div>
-          <div class="col-md-3"><strong>Advance / Bal:</strong> Rs.{{ booking.advance_amount }} / Rs.{{ booking.remaining_balance }}</div>
+          <div class="col-md-3"><strong>Advance / Bal:</strong> Rs.{{ booking.advance_amount }} / Rs.{{ booking.remaining_balance }} <span class="badge bg-info-subtle text-info-emphasis ms-1">{{ booking.payment_status_label }}</span></div>
         </div>
       </div>
     </div>

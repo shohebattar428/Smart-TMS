@@ -357,3 +357,530 @@ class FinanceBillingAndProfitLossTests(TestCase):
         self.assertEqual(self.client.get(f"{reverse('finance:payment_list')}?date_from=invalid").status_code, 200)
         self.assertEqual(self.client.get(f"{reverse('drivers:salaries')}?month=bad&year=bad").status_code, 200)
         self.assertEqual(self.client.get(f"{reverse('reports:analytics')}?preset=custom&date_from=bad").status_code, 200)
+
+
+class RazorpayIntegrationTests(TestCase):
+    """Automated tests for Razorpay checkout, verification, webhooks, RBAC & reconciliation."""
+
+    DUMMY_KEY_ID = 'rzp_test_dummy_key_01'
+    DUMMY_KEY_SECRET = 'dummy_secret_for_tests_01'
+    DUMMY_WEBHOOK_SECRET = 'dummy_webhook_secret_01'
+
+    def setUp(self):
+        self.org = Organization.objects.create(
+            name='Apex Freight', code='APEXRZP', phone='9800099900', address='Mumbai', default_gst_rate=Decimal('5.00')
+        )
+        self.other_org = Organization.objects.create(
+            name='Zenith Cargo', code='ZENRZP', phone='9800088800', address='Bengaluru', default_gst_rate=Decimal('5.00')
+        )
+        self.accountant = User.objects.create_user(
+            username='rzp_acc', password='Password@123', role=User.Role.ACCOUNTANT, organization=self.org
+        )
+        self.admin = User.objects.create_user(
+            username='rzp_admin', password='Password@123', role=User.Role.ADMIN, organization=self.org
+        )
+        self.tm = User.objects.create_user(
+            username='rzp_tm', password='Password@123', role=User.Role.TRANSPORT_MANAGER, organization=self.org
+        )
+        self.driver_user = User.objects.create_user(
+            username='rzp_drv', password='Password@123', role=User.Role.DRIVER, organization=self.org
+        )
+        self.cust_user = User.objects.create_user(
+            username='rzp_cust1', password='Password@123', role=User.Role.CUSTOMER, organization=self.org, email='c1@demo.local'
+        )
+        self.other_cust_user = User.objects.create_user(
+            username='rzp_cust2', password='Password@123', role=User.Role.CUSTOMER, organization=self.org, email='c2@demo.local'
+        )
+        self.cross_org_cust_user = User.objects.create_user(
+            username='rzp_cust_otherorg', password='Password@123', role=User.Role.CUSTOMER, organization=self.other_org
+        )
+        self.customer1 = Customer.objects.create(
+            organization=self.org, user=self.cust_user, name='Reliance Demo', mobile='9811100001', address='Mumbai', email='c1@demo.local'
+        )
+        self.customer2 = Customer.objects.create(
+            organization=self.org, user=self.other_cust_user, name='Tata Demo', mobile='9811100002', address='Pune'
+        )
+        self.cross_cust = Customer.objects.create(
+            organization=self.other_org, user=self.cross_org_cust_user, name='Deccan Agro', mobile='9811100003', address='BLR'
+        )
+        self.booking = Booking.objects.create(
+            organization=self.org,
+            customer=self.customer1,
+            pickup_address='Mumbai',
+            delivery_address='Pune',
+            material_description='Industrial Valves',
+            transport_charges=Decimal('10000.00'),
+        )
+        self.invoice = Invoice.objects.create(
+            organization=self.org,
+            customer=self.customer1,
+            booking=self.booking,
+            transport_charges=Decimal('10000.00'),
+            is_gst=False,
+        )
+        self.other_cust_invoice = Invoice.objects.create(
+            organization=self.org,
+            customer=self.customer2,
+            transport_charges=Decimal('5000.00'),
+            is_gst=False,
+        )
+        self.cross_org_invoice = Invoice.objects.create(
+            organization=self.other_org,
+            customer=self.cross_cust,
+            transport_charges=Decimal('7500.00'),
+            is_gst=False,
+        )
+
+    @staticmethod
+    def _sign_checkout(order_id, payment_id, secret):
+        import hashlib, hmac
+        msg = f'{order_id}|{payment_id}'.encode('utf-8')
+        return hmac.new(secret.encode('utf-8'), msg, hashlib.sha256).hexdigest()
+
+    @staticmethod
+    def _sign_webhook(raw_bytes, secret):
+        import hashlib, hmac
+        return hmac.new(secret.encode('utf-8'), raw_bytes, hashlib.sha256).hexdigest()
+
+    def _mock_client(self, order_id='order_test_001', payment_status='captured', amount_paise=1000000, method='upi'):
+        import razorpay
+        from unittest.mock import MagicMock
+
+        client = MagicMock()
+        client.auth = (self.DUMMY_KEY_ID, self.DUMMY_KEY_SECRET)
+        client.order.create.return_value = {'id': order_id, 'amount': amount_paise, 'currency': 'INR', 'status': 'created'}
+        client.payment.fetch.return_value = {
+            'id': 'pay_test_001',
+            'order_id': order_id,
+            'amount': amount_paise,
+            'status': payment_status,
+            'method': method,
+        }
+        client.order.payments.return_value = {
+            'items': [{
+                'id': 'pay_test_001',
+                'order_id': order_id,
+                'amount': amount_paise,
+                'status': payment_status,
+                'method': method,
+            }]
+        }
+        real_util = razorpay.Utility(client)
+        client.utility = real_util
+        return client
+
+    def test_invoice_partial_and_full_razorpay_payment_and_idempotency(self):
+        import json
+        from unittest.mock import patch
+        from django.test import override_settings
+        from finance.models import RazorpayTransaction
+
+        with override_settings(
+            RAZORPAY_KEY_ID=self.DUMMY_KEY_ID,
+            RAZORPAY_KEY_SECRET=self.DUMMY_KEY_SECRET,
+            RAZORPAY_WEBHOOK_SECRET=self.DUMMY_WEBHOOK_SECRET,
+        ):
+            self.client.force_login(self.cust_user)
+
+            # 1. Negative / zero / overpayment rejections
+            bad_zero = self.client.post(
+                reverse('finance:razorpay_create_order'),
+                data=json.dumps({'target_type': 'invoice', 'target_id': self.invoice.pk, 'amount': '0'}),
+                content_type='application/json',
+            )
+            self.assertEqual(bad_zero.status_code, 400)
+
+            bad_over = self.client.post(
+                reverse('finance:razorpay_create_order'),
+                data=json.dumps({'target_type': 'invoice', 'target_id': self.invoice.pk, 'amount': '15000.00'}),
+                content_type='application/json',
+            )
+            self.assertEqual(bad_over.status_code, 400)
+
+            # 2. Partial payment (Rs. 4000.00 = 400000 paise)
+            mock_c1 = self._mock_client(order_id='order_part_4000', amount_paise=400000, method='upi')
+            with patch('finance.razorpay_service.get_razorpay_client', return_value=mock_c1):
+                res1 = self.client.post(
+                    reverse('finance:razorpay_create_order'),
+                    data=json.dumps({'target_type': 'invoice', 'target_id': self.invoice.pk, 'amount': '4000.00'}),
+                    content_type='application/json',
+                )
+                self.assertEqual(res1.status_code, 200)
+                body1 = res1.json()
+                self.assertEqual(body1['amount'], 400000)
+                self.assertEqual(body1['key_id'], self.DUMMY_KEY_ID)
+                self.assertNotIn(self.DUMMY_KEY_SECRET, res1.content.decode('utf-8'))
+
+                # Invalid signature must be rejected without modifying balances
+                bad_sig = self.client.post(
+                    reverse('finance:razorpay_verify'),
+                    data=json.dumps({
+                        'razorpay_order_id': 'order_part_4000',
+                        'razorpay_payment_id': 'pay_test_001',
+                        'razorpay_signature': 'tampered_sig',
+                    }),
+                    content_type='application/json',
+                )
+                self.assertEqual(bad_sig.status_code, 400)
+                self.invoice.refresh_from_db()
+                self.assertEqual(self.invoice.pending_amount, Decimal('10000.00'))
+
+                # Valid signature verification
+                valid_sig = self._sign_checkout('order_part_4000', 'pay_test_001', self.DUMMY_KEY_SECRET)
+                ok_verify = self.client.post(
+                    reverse('finance:razorpay_verify'),
+                    data=json.dumps({
+                        'razorpay_order_id': 'order_part_4000',
+                        'razorpay_payment_id': 'pay_test_001',
+                        'razorpay_signature': valid_sig,
+                    }),
+                    content_type='application/json',
+                )
+                self.assertEqual(ok_verify.status_code, 200)
+                v_json = ok_verify.json()
+                self.assertEqual(v_json['status'], 'captured')
+                self.assertTrue(v_json['created'])
+
+                # Duplicate callback must be idempotent (only 1 Payment created!)
+                dup_verify = self.client.post(
+                    reverse('finance:razorpay_verify'),
+                    data=json.dumps({
+                        'razorpay_order_id': 'order_part_4000',
+                        'razorpay_payment_id': 'pay_test_001',
+                        'razorpay_signature': valid_sig,
+                    }),
+                    content_type='application/json',
+                )
+                self.assertEqual(dup_verify.status_code, 200)
+                self.assertFalse(dup_verify.json()['created'])
+
+            self.invoice.refresh_from_db()
+            self.booking.refresh_from_db()
+            self.assertEqual(self.invoice.paid_amount, Decimal('4000.00'))
+            self.assertEqual(self.invoice.pending_amount, Decimal('6000.00'))
+            self.assertEqual(self.invoice.status, Invoice.Status.PARTIALLY_PAID)
+            self.assertEqual(self.booking.advance_amount, Decimal('4000.00'))
+            self.assertEqual(self.booking.remaining_balance, Decimal('6000.00'))
+            self.assertEqual(Payment.objects.filter(invoice=self.invoice, status=Payment.Status.COMPLETED).count(), 1)
+
+            # Receipt HTML & PDF work
+            tx1 = RazorpayTransaction.objects.get(razorpay_order_id='order_part_4000')
+            self.assertEqual(tx1.gateway_status, RazorpayTransaction.GatewayStatus.CAPTURED)
+            self.assertEqual(self.client.get(reverse('dashboard:customer_payment_receipt', args=[tx1.payment.pk])).status_code, 200)
+            pdf_rcp = self.client.get(reverse('dashboard:customer_payment_receipt', args=[tx1.payment.pk]) + '?format=pdf')
+            self.assertTrue(pdf_rcp.content.startswith(b'%PDF'))
+
+            # 3. Remaining balance full completion (Rs. 6000.00)
+            mock_c2 = self._mock_client(order_id='order_rem_6000', amount_paise=600000, method='netbanking')
+            mock_c2.payment.fetch.return_value['id'] = 'pay_test_002'
+            with patch('finance.razorpay_service.get_razorpay_client', return_value=mock_c2):
+                res2 = self.client.post(
+                    reverse('finance:razorpay_create_order'),
+                    data=json.dumps({'target_type': 'invoice', 'target_id': self.invoice.pk, 'amount': '6000.00'}),
+                    content_type='application/json',
+                )
+                self.assertEqual(res2.status_code, 200)
+                sig2 = self._sign_checkout('order_rem_6000', 'pay_test_002', self.DUMMY_KEY_SECRET)
+                v2 = self.client.post(
+                    reverse('finance:razorpay_verify'),
+                    data=json.dumps({
+                        'razorpay_order_id': 'order_rem_6000',
+                        'razorpay_payment_id': 'pay_test_002',
+                        'razorpay_signature': sig2,
+                    }),
+                    content_type='application/json',
+                )
+                self.assertEqual(v2.status_code, 200)
+
+            self.invoice.refresh_from_db()
+            self.booking.refresh_from_db()
+            self.assertEqual(self.invoice.pending_amount, Decimal('0.00'))
+            self.assertEqual(self.invoice.status, Invoice.Status.PAID)
+            self.assertEqual(self.booking.remaining_balance, Decimal('0.00'))
+
+    def test_booking_direct_advance_payment_and_failure_logging(self):
+        import json
+        from unittest.mock import patch
+        from django.test import override_settings
+        from finance.models import RazorpayTransaction
+
+        direct_booking = Booking.objects.create(
+            organization=self.org,
+            customer=self.customer1,
+            pickup_address='Thane',
+            delivery_address='Nashik',
+            material_description='Steel Coils',
+            transport_charges=Decimal('12000.00'),
+        )
+        with override_settings(
+            RAZORPAY_KEY_ID=self.DUMMY_KEY_ID,
+            RAZORPAY_KEY_SECRET=self.DUMMY_KEY_SECRET,
+        ):
+            self.client.force_login(self.cust_user)
+
+            # Failed booking payment attempt must NOT alter remaining_balance
+            mock_fail = self._mock_client(order_id='order_bk_fail', amount_paise=300000)
+            with patch('finance.razorpay_service.get_razorpay_client', return_value=mock_fail):
+                self.client.post(
+                    reverse('finance:razorpay_create_order'),
+                    data=json.dumps({'target_type': 'booking', 'target_id': direct_booking.pk, 'amount': '3000.00'}),
+                    content_type='application/json',
+                )
+            fail_resp = self.client.post(
+                reverse('finance:razorpay_fail'),
+                data=json.dumps({
+                    'razorpay_order_id': 'order_bk_fail',
+                    'razorpay_payment_id': 'pay_fail_01',
+                    'error_code': 'BAD_REQUEST_ERROR',
+                    'error_description': 'Insufficient funds in test wallet',
+                }),
+                content_type='application/json',
+            )
+            self.assertEqual(fail_resp.status_code, 200)
+            direct_booking.refresh_from_db()
+            self.assertEqual(direct_booking.advance_amount, Decimal('0.00'))
+            self.assertEqual(direct_booking.remaining_balance, Decimal('12000.00'))
+            self.assertEqual(
+                RazorpayTransaction.objects.get(razorpay_order_id='order_bk_fail').gateway_status,
+                RazorpayTransaction.GatewayStatus.FAILED,
+            )
+
+            # Valid partial advance payment (Rs. 5000.00) on booking -> syncs booking & links cleanly on invoice create
+            mock_ok = self._mock_client(order_id='order_bk_ok', amount_paise=500000)
+            mock_ok.payment.fetch.return_value['id'] = 'pay_bk_ok_01'
+            with patch('finance.razorpay_service.get_razorpay_client', return_value=mock_ok):
+                self.client.post(
+                    reverse('finance:razorpay_create_order'),
+                    data=json.dumps({'target_type': 'booking', 'target_id': direct_booking.pk, 'amount': '5000.00'}),
+                    content_type='application/json',
+                )
+                sig = self._sign_checkout('order_bk_ok', 'pay_bk_ok_01', self.DUMMY_KEY_SECRET)
+                v_resp = self.client.post(
+                    reverse('finance:razorpay_verify'),
+                    data=json.dumps({
+                        'razorpay_order_id': 'order_bk_ok',
+                        'razorpay_payment_id': 'pay_bk_ok_01',
+                        'razorpay_signature': sig,
+                    }),
+                    content_type='application/json',
+                )
+                self.assertEqual(v_resp.status_code, 200)
+
+            direct_booking.refresh_from_db()
+            self.assertEqual(direct_booking.advance_amount, Decimal('5000.00'))
+            self.assertEqual(direct_booking.remaining_balance, Decimal('7000.00'))
+
+            # Generate invoice for this booking -> advance is linked once cleanly
+            self.client.force_login(self.accountant)
+            self.client.post(reverse('finance:invoice_create'), {
+                'booking': direct_booking.pk,
+                'customer': self.customer1.pk,
+                'invoice_date': date.today().isoformat(),
+                'transport_charges': '12000.00',
+                'loading_charges': '0.00',
+                'unloading_charges': '0.00',
+                'additional_charges': '0.00',
+                'discount': '0.00',
+            })
+            inv_bk = Invoice.objects.get(booking=direct_booking)
+            self.assertEqual(inv_bk.paid_amount, Decimal('5000.00'))
+            self.assertEqual(inv_bk.pending_amount, Decimal('7000.00'))
+
+    def test_webhook_signature_idempotency_and_out_of_order_safety(self):
+        import json
+        from unittest.mock import patch
+        from django.test import override_settings
+        from finance.models import RazorpayTransaction, RazorpayWebhookLog
+
+        with override_settings(
+            RAZORPAY_KEY_ID=self.DUMMY_KEY_ID,
+            RAZORPAY_KEY_SECRET=self.DUMMY_KEY_SECRET,
+            RAZORPAY_WEBHOOK_SECRET='',
+        ):
+            # Missing webhook secret must reject with 503
+            r_unconf = self.client.post(reverse('finance:razorpay_webhook'), data=b'{}', content_type='application/json')
+            self.assertEqual(r_unconf.status_code, 503)
+
+        with override_settings(
+            RAZORPAY_KEY_ID=self.DUMMY_KEY_ID,
+            RAZORPAY_KEY_SECRET=self.DUMMY_KEY_SECRET,
+            RAZORPAY_WEBHOOK_SECRET=self.DUMMY_WEBHOOK_SECRET,
+        ):
+            self.client.force_login(self.cust_user)
+            mock_c = self._mock_client(order_id='order_wh_01', amount_paise=1000000)
+            with patch('finance.razorpay_service.get_razorpay_client', return_value=mock_c):
+                self.client.post(
+                    reverse('finance:razorpay_create_order'),
+                    data=json.dumps({'target_type': 'invoice', 'target_id': self.invoice.pk, 'amount': '10000.00'}),
+                    content_type='application/json',
+                )
+            self.client.logout()
+
+            payload = json.dumps({
+                'event': 'payment.captured',
+                'payload': {
+                    'payment': {
+                        'entity': {
+                            'id': 'pay_wh_01',
+                            'order_id': 'order_wh_01',
+                            'amount': 1000000,
+                            'currency': 'INR',
+                            'status': 'captured',
+                            'method': 'upi',
+                        }
+                    }
+                },
+            }).encode('utf-8')
+
+            # Invalid signature -> 400 and no DB mutation
+            r_bad = self.client.post(
+                reverse('finance:razorpay_webhook'),
+                data=payload,
+                content_type='application/json',
+                HTTP_X_RAZORPAY_SIGNATURE='bad_sig',
+                HTTP_X_RAZORPAY_EVENT_ID='evt_wh_01',
+            )
+            self.assertEqual(r_bad.status_code, 400)
+            self.invoice.refresh_from_db()
+            self.assertEqual(self.invoice.paid_amount, Decimal('0.00'))
+
+            # Valid webhook -> captures & pays invoice
+            valid_wh_sig = self._sign_webhook(payload, self.DUMMY_WEBHOOK_SECRET)
+            r_ok = self.client.post(
+                reverse('finance:razorpay_webhook'),
+                data=payload,
+                content_type='application/json',
+                HTTP_X_RAZORPAY_SIGNATURE=valid_wh_sig,
+                HTTP_X_RAZORPAY_EVENT_ID='evt_wh_01',
+            )
+            self.assertEqual(r_ok.status_code, 200)
+            self.assertEqual(r_ok.json()['status'], 'processed')
+            self.invoice.refresh_from_db()
+            self.assertEqual(self.invoice.status, Invoice.Status.PAID)
+
+            # Duplicate webhook delivery -> ignored cleanly
+            r_dup = self.client.post(
+                reverse('finance:razorpay_webhook'),
+                data=payload,
+                content_type='application/json',
+                HTTP_X_RAZORPAY_SIGNATURE=valid_wh_sig,
+                HTTP_X_RAZORPAY_EVENT_ID='evt_wh_01',
+            )
+            self.assertEqual(r_dup.status_code, 200)
+            self.assertEqual(r_dup.json()['status'], 'ignored_duplicate')
+            self.assertEqual(Payment.objects.filter(invoice=self.invoice, status=Payment.Status.COMPLETED).count(), 1)
+
+            # Out-of-order delayed payment.failed must NOT downgrade CAPTURED order
+            fail_payload = json.dumps({
+                'event': 'payment.failed',
+                'payload': {
+                    'payment': {
+                        'entity': {
+                            'id': 'pay_wh_failed_old',
+                            'order_id': 'order_wh_01',
+                            'error_code': 'LATE_TIMEOUT',
+                            'error_description': 'Delayed failure event',
+                        }
+                    }
+                },
+            }).encode('utf-8')
+            fail_sig = self._sign_webhook(fail_payload, self.DUMMY_WEBHOOK_SECRET)
+            r_ooo = self.client.post(
+                reverse('finance:razorpay_webhook'),
+                data=fail_payload,
+                content_type='application/json',
+                HTTP_X_RAZORPAY_SIGNATURE=fail_sig,
+                HTTP_X_RAZORPAY_EVENT_ID='evt_wh_ooo_02',
+            )
+            self.assertEqual(r_ooo.status_code, 200)
+            tx_wh = RazorpayTransaction.objects.get(razorpay_order_id='order_wh_01')
+            self.assertEqual(tx_wh.gateway_status, RazorpayTransaction.GatewayStatus.CAPTURED)
+            self.assertTrue(RazorpayWebhookLog.objects.filter(razorpay_order_id='order_wh_01', signature_verified=True).exists())
+
+    def test_rbac_cross_org_isolation_and_accountant_reconciliation(self):
+        import json
+        from unittest.mock import patch
+        from django.test import override_settings
+        from finance.models import RazorpayTransaction
+
+        with override_settings(
+            RAZORPAY_KEY_ID=self.DUMMY_KEY_ID,
+            RAZORPAY_KEY_SECRET=self.DUMMY_KEY_SECRET,
+        ):
+            # Customer 1 cannot initiate payment on Customer 2's or Cross-Org's invoice
+            self.client.force_login(self.cust_user)
+            r_other = self.client.post(
+                reverse('finance:razorpay_create_order'),
+                data=json.dumps({'target_type': 'invoice', 'target_id': self.other_cust_invoice.pk}),
+                content_type='application/json',
+            )
+            self.assertEqual(r_other.status_code, 404)
+
+            r_cross = self.client.post(
+                reverse('finance:razorpay_create_order'),
+                data=json.dumps({'target_type': 'invoice', 'target_id': self.cross_org_invoice.pk}),
+                content_type='application/json',
+            )
+            self.assertEqual(r_cross.status_code, 404)
+
+            # Non-customer roles blocked from Customer checkout APIs
+            for non_cust in (self.driver_user, self.tm, self.accountant):
+                self.client.force_login(non_cust)
+                r_blk = self.client.post(
+                    reverse('finance:razorpay_create_order'),
+                    data=json.dumps({'target_type': 'invoice', 'target_id': self.invoice.pk}),
+                    content_type='application/json',
+                )
+                self.assertEqual(r_blk.status_code, 403)
+
+            # Driver & Transport Manager blocked from Finance Razorpay monitor
+            for blocked_staff in (self.driver_user, self.tm, self.cust_user):
+                self.client.force_login(blocked_staff)
+                self.assertEqual(self.client.get(reverse('finance:razorpay_transactions')).status_code, 403)
+
+            # Seed an uncaptured order in self.org and one in other_org
+            tx_local = RazorpayTransaction.objects.create(
+                organization=self.org,
+                customer=self.customer1,
+                invoice=self.invoice,
+                razorpay_order_id='order_rec_local',
+                amount=Decimal('10000.00'),
+                amount_paise=1000000,
+                gateway_status=RazorpayTransaction.GatewayStatus.CREATED,
+                initiated_by=self.cust_user,
+            )
+            tx_cross = RazorpayTransaction.objects.create(
+                organization=self.other_org,
+                customer=self.cross_cust,
+                invoice=self.cross_org_invoice,
+                razorpay_order_id='order_rec_cross',
+                amount=Decimal('7500.00'),
+                amount_paise=750000,
+                gateway_status=RazorpayTransaction.GatewayStatus.CREATED,
+                initiated_by=self.cross_org_cust_user,
+            )
+
+            # Accountant sees only self.org and can reconcile tx_local
+            self.client.force_login(self.accountant)
+            mon_resp = self.client.get(reverse('finance:razorpay_transactions'))
+            self.assertEqual(mon_resp.status_code, 200)
+            self.assertContains(mon_resp, 'order_rec_local')
+            self.assertNotContains(mon_resp, 'order_rec_cross')
+
+            # Cross-org reconcile is rejected 404
+            self.assertEqual(self.client.post(reverse('finance:razorpay_reconcile', args=[tx_cross.pk])).status_code, 404)
+
+            mock_rec = self._mock_client(order_id='order_rec_local', amount_paise=1000000, method='card')
+            mock_rec.order.payments.return_value['items'][0]['id'] = 'pay_rec_local_01'
+            with patch('finance.razorpay_service.get_razorpay_client', return_value=mock_rec):
+                rec_resp = self.client.post(reverse('finance:razorpay_reconcile', args=[tx_local.pk]))
+                self.assertRedirects(rec_resp, reverse('finance:razorpay_transactions'))
+
+            tx_local.refresh_from_db()
+            self.invoice.refresh_from_db()
+            self.assertEqual(tx_local.gateway_status, RazorpayTransaction.GatewayStatus.CAPTURED)
+            self.assertEqual(self.invoice.status, Invoice.Status.PAID)
+
+            # Admin can also view monitor in org scope
+            self.client.force_login(self.admin)
+            self.assertEqual(self.client.get(reverse('finance:razorpay_transactions')).status_code, 200)

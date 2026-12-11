@@ -1,0 +1,29 @@
+{% load static %}
+<div class="modal fade" id="razorpayStatusModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header border-bottom">
+        <div class="d-flex align-items-center">
+          <i id="rzpStatusIcon" class="bi bi-check-circle-fill text-success fs-4 me-2"></i>
+          <h5 id="rzpStatusTitle" class="modal-title fw-bold mb-0">Payment Status</h5>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div id="rzpStatusBody" class="modal-body"></div>
+      <div class="modal-footer border-top">
+        <button type="button" class="btn btn-primary btn-sm" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% csrf_token %}
+<script>
+  window.SMART_TMS_RAZORPAY_URLS = {
+    createOrder: "{% url 'finance:razorpay_create_order' %}",
+    verify: "{% url 'finance:razorpay_verify' %}",
+    fail: "{% url 'finance:razorpay_fail' %}"
+  };
+</script>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script src="{% static 'js/smart_tms_razorpay.js' %}?v=20261211"></script>

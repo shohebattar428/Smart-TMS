@@ -217,6 +217,7 @@ class Payment(models.Model):
         BANK_TRANSFER = 'bank_transfer', 'Bank Transfer'
         CHEQUE = 'cheque', 'Cheque'
         ONLINE = 'online', 'Online Payment'
+        RAZORPAY = 'razorpay', 'Razorpay'
 
     class Status(models.TextChoices):
         COMPLETED = 'completed', 'Completed'
@@ -307,8 +308,8 @@ class Payment(models.Model):
         db_index=True,
     )
     reference_number = models.CharField(max_length=100, blank=True, db_index=True)
-    gateway_order_id = models.CharField(max_length=100, blank=True)
-    gateway_payment_id = models.CharField(max_length=100, blank=True)
+    gateway_order_id = models.CharField(max_length=100, blank=True, db_index=True)
+    gateway_payment_id = models.CharField(max_length=100, blank=True, db_index=True)
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
@@ -340,11 +341,15 @@ class Payment(models.Model):
 
 def record_customer_payment_atomic(*, invoice=None, booking=None, customer, organization, branch=None,
                                    amount, payment_date, payment_method, payment_category,
-                                   reference_number='', notes='', user=None, status=Payment.Status.COMPLETED):
+                                   reference_number='', notes='', user=None, status=Payment.Status.COMPLETED,
+                                   gateway_order_id='', gateway_payment_id='',
+                                   booking_initial_advance_included=False):
     """
     Create a customer payment safely inside a DB transaction with row locking,
-    preventing overpayment and keeping invoice & booking balances accurate.
+    preventing overpayment/duplicates and keeping invoice & booking balances accurate.
     """
+    from bookings.models import Booking
+
     with transaction.atomic():
         if invoice is not None:
             invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
@@ -354,6 +359,23 @@ def record_customer_payment_atomic(*, invoice=None, booking=None, customer, orga
                 raise ValueError(
                     f'Payment amount ({amount}) exceeds pending invoice balance ({invoice.pending_amount}).'
                 )
+
+        target_booking_id = booking.pk if booking is not None else (invoice.booking_id if invoice else None)
+        locked_booking = None
+        if target_booking_id:
+            locked_booking = Booking.objects.select_for_update().get(pk=target_booking_id)
+            if invoice is None:
+                if locked_booking.status == Booking.Status.CANCELLED:
+                    raise ValueError('Cannot record payment for a cancelled booking.')
+                if (
+                    payment_category != Payment.Category.REFUND
+                    and not booking_initial_advance_included
+                    and amount > locked_booking.remaining_balance
+                ):
+                    raise ValueError(
+                        f'Payment amount ({amount}) exceeds remaining booking balance ({locked_booking.remaining_balance}).'
+                    )
+
         if reference_number:
             duplicate = Payment.objects.filter(
                 organization=organization,
@@ -363,18 +385,28 @@ def record_customer_payment_atomic(*, invoice=None, booking=None, customer, orga
             if duplicate:
                 raise ValueError(f'A completed payment with reference "{reference_number}" already exists.')
 
+        if gateway_payment_id:
+            dup_gw = Payment.objects.filter(
+                gateway_payment_id=gateway_payment_id,
+                status=Payment.Status.COMPLETED,
+            ).exists()
+            if dup_gw:
+                raise ValueError(f'Gateway payment "{gateway_payment_id}" has already been recorded.')
+
         payment = Payment.objects.create(
             organization=organization,
             branch=branch,
             party_type=Payment.PartyType.CUSTOMER,
             payment_category=payment_category,
             customer=customer,
-            booking=booking or (invoice.booking if invoice else None),
+            booking=locked_booking,
             invoice=invoice,
             amount=amount,
             payment_date=payment_date,
             payment_method=payment_method,
             reference_number=reference_number,
+            gateway_order_id=gateway_order_id,
+            gateway_payment_id=gateway_payment_id,
             status=status,
             notes=notes,
             created_by=user,
@@ -382,7 +414,151 @@ def record_customer_payment_atomic(*, invoice=None, booking=None, customer, orga
         if invoice is not None:
             invoice.sync_payments()
             invoice.save()
+        if locked_booking is not None:
+            if booking_initial_advance_included:
+                pass
+            elif locked_booking.payments.filter(
+                party_type=Payment.PartyType.CUSTOMER,
+                status=Payment.Status.COMPLETED,
+            ).exists():
+                locked_booking.sync_payments()
+                locked_booking.save()
         return payment
+
+
+class RazorpayTransaction(models.Model):
+    """Server-tracked Razorpay gateway order and payment lifecycle record."""
+
+    class GatewayStatus(models.TextChoices):
+        CREATED = 'created', 'Created'
+        PENDING = 'pending', 'Pending'
+        AUTHORIZED = 'authorized', 'Authorized'
+        CAPTURED = 'captured', 'Captured'
+        FAILED = 'failed', 'Failed'
+        REFUNDED = 'refunded', 'Refunded'
+
+    organization = models.ForeignKey(
+        'organizations.Organization',
+        on_delete=models.CASCADE,
+        related_name='razorpay_transactions',
+    )
+    branch = models.ForeignKey(
+        'organizations.Branch',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='razorpay_transactions',
+    )
+    customer = models.ForeignKey(
+        'customers.Customer',
+        on_delete=models.PROTECT,
+        related_name='razorpay_transactions',
+    )
+    booking = models.ForeignKey(
+        'bookings.Booking',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='razorpay_transactions',
+    )
+    invoice = models.ForeignKey(
+        Invoice,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='razorpay_transactions',
+    )
+    payment = models.OneToOneField(
+        Payment,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='razorpay_transaction',
+    )
+    razorpay_order_id = models.CharField(max_length=100, unique=True, db_index=True)
+    razorpay_payment_id = models.CharField(max_length=100, blank=True, db_index=True)
+    razorpay_signature = models.CharField(max_length=255, blank=True)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    amount_paise = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=10, default='INR')
+    payment_category = models.CharField(
+        max_length=25,
+        choices=Payment.Category.choices,
+        default=Payment.Category.INVOICE_PAYMENT,
+    )
+    gateway_status = models.CharField(
+        max_length=20,
+        choices=GatewayStatus.choices,
+        default=GatewayStatus.CREATED,
+        db_index=True,
+    )
+    gateway_method = models.CharField(max_length=40, blank=True)
+    receipt_ref = models.CharField(max_length=60, blank=True)
+    failure_code = models.CharField(max_length=100, blank=True)
+    failure_reason = models.TextField(blank=True)
+    notes = models.TextField(blank=True)
+    initiated_by = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='initiated_razorpay_transactions',
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    @property
+    def target_reference(self):
+        if self.invoice:
+            return self.invoice.invoice_number
+        if self.booking:
+            return self.booking.booking_id
+        return self.receipt_ref or self.razorpay_order_id
+
+    @property
+    def status_badge_class(self):
+        return {
+            self.GatewayStatus.CAPTURED: 'bg-success-subtle text-success',
+            self.GatewayStatus.AUTHORIZED: 'bg-info-subtle text-info-emphasis',
+            self.GatewayStatus.PENDING: 'bg-warning-subtle text-warning-emphasis',
+            self.GatewayStatus.CREATED: 'bg-secondary-subtle text-secondary',
+            self.GatewayStatus.FAILED: 'bg-danger-subtle text-danger',
+            self.GatewayStatus.REFUNDED: 'bg-warning-subtle text-warning-emphasis',
+        }.get(self.gateway_status, 'bg-secondary-subtle text-secondary')
+
+    def __str__(self):
+        return f"{self.razorpay_order_id} - Rs.{self.amount} ({self.get_gateway_status_display()})"
+
+
+class RazorpayWebhookLog(models.Model):
+    """Idempotent audit log of incoming Razorpay webhook notifications (never stores sensitive card/UPI secrets)."""
+
+    organization = models.ForeignKey(
+        'organizations.Organization',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='razorpay_webhook_logs',
+    )
+    event_id = models.CharField(max_length=120, blank=True, db_index=True)
+    event_type = models.CharField(max_length=80, blank=True, db_index=True)
+    razorpay_order_id = models.CharField(max_length=100, blank=True, db_index=True)
+    razorpay_payment_id = models.CharField(max_length=100, blank=True, db_index=True)
+    signature_verified = models.BooleanField(default=False, db_index=True)
+    processing_status = models.CharField(max_length=40, default='received', db_index=True)
+    payload_summary = models.JSONField(default=dict, blank=True)
+    error_message = models.TextField(blank=True)
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-received_at']
+
+    def __str__(self):
+        return f"{self.event_type or 'webhook'} ({self.processing_status})"
 
 
 class PaymentReminderConfig(models.Model):
