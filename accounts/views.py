@@ -4,23 +4,41 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
-from django.core.exceptions import PermissionDenied
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.management import call_command
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from accounts.models import ActivityLog, RolePermissionSetting, User
+from accounts.models import ActivityLog, OTPVerification, RolePermissionSetting, User
+from accounts.otp_service import (
+    get_resend_wait_seconds,
+    invalidate_otps,
+    issue_otp,
+    verify_otp,
+)
+from notifications.models import Notification
+from notifications.services import (
+    get_or_create_preference,
+    is_sms_configured,
+    is_smtp_configured,
+    is_whatsapp_configured,
+    notify_user,
+    send_email_reliable,
+)
 from accounts.permissions import (
     STAFF_ROLES,
     active_super_admin_count,
     can_manage_target_user,
     get_active_organization,
     get_target_organization_for_create,
+    requires_email_verification,
     role_required,
     scope_queryset_to_org,
 )
@@ -59,6 +77,64 @@ def _post_login_redirect(user):
     return redirect('dashboard:home')
 
 
+def _mask_email(email):
+    """Mask email for safe display on OTP confirmation screens."""
+    clean = (email or '').strip()
+    if '@' not in clean:
+        return clean
+    local, domain = clean.split('@', 1)
+    if len(local) <= 2:
+        return f"{local[0]}***@{domain}" if local else f"***@{domain}"
+    return f"{local[:2]}{'*' * min(5, len(local) - 2)}@{domain}"
+
+
+def _send_welcome_email(request, user, org=None):
+    """Send branded HTML + text welcome email when a user registers or is onboarded."""
+    if not user or not user.email:
+        return
+    target_org = org or user.organization
+    login_url = request.build_absolute_uri(reverse('accounts:login'))
+    send_email_reliable(
+        to_email=user.email,
+        subject='Welcome to Smart-TMS',
+        template_name='welcome_email',
+        context={
+            'recipient_name': user.get_full_name() or user.username,
+            'role_label': user.get_effective_role_display(),
+            'username': user.username,
+            'organization_name': target_org.name if target_org else 'Smart-TMS Transport Management',
+            'badge_text': 'Welcome Onboard',
+            'action_url': login_url,
+            'action_label': 'Sign In to Smart-TMS',
+        },
+        recipient=user,
+        organization=target_org,
+        category=Notification.Category.SYSTEM,
+        is_critical=True,
+    )
+
+
+def _complete_login(request, user, next_url=''):
+    """Log user in, record login activity, ensure notification defaults, and redirect safely."""
+    login(request, user)
+    get_or_create_preference(user)
+    log_activity(
+        request,
+        ActivityLog.Action.LOGIN,
+        'accounts',
+        f'User {user.username} logged in.',
+        obj=user,
+        user=user,
+    )
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(next_url)
+    return _post_login_redirect(user)
+
+
 def login_view(request):
     if request.user.is_authenticated:
         return _post_login_redirect(request.user)
@@ -70,24 +146,29 @@ def login_view(request):
         if user is not None:
             if not user.is_active:
                 messages.error(request, 'Your account is deactivated. Contact your administrator.')
-            else:
-                login(request, user)
-                log_activity(
+            elif requires_email_verification(user):
+                request.session['pending_verify_email'] = (user.email or '').strip().lower()
+                messages.warning(
                     request,
-                    ActivityLog.Action.LOGIN,
-                    'accounts',
-                    f'User {user.username} logged in.',
-                    obj=user,
-                    user=user,
+                    'Please verify your email address with the 6-digit OTP sent to your email before signing in.',
                 )
-                next_url = request.POST.get('next') or request.GET.get('next')
-                if next_url and url_has_allowed_host_and_scheme(
-                    next_url,
-                    allowed_hosts={request.get_host()},
-                    require_https=request.is_secure(),
-                ):
-                    return redirect(next_url)
-                return _post_login_redirect(user)
+                return redirect('accounts:verify_email')
+            else:
+                next_url = request.POST.get('next') or request.GET.get('next') or ''
+                if user.two_factor_enabled and user.email and user.email_verified:
+                    request.session['pending_2fa_user_id'] = user.pk
+                    request.session['pending_2fa_next'] = next_url
+                    ok, msg, _ = issue_otp(
+                        destination=user.email,
+                        purpose=OTPVerification.Purpose.LOGIN_2FA,
+                        user=user,
+                    )
+                    if ok:
+                        messages.info(request, 'Two-step verification enabled: enter the 6-digit OTP sent to your email.')
+                    else:
+                        messages.warning(request, msg)
+                    return redirect('accounts:login_otp')
+                return _complete_login(request, user, next_url=next_url)
         else:
             inactive_candidate = User.objects.filter(username=username).first()
             if inactive_candidate and not inactive_candidate.is_active and inactive_candidate.check_password(password):
@@ -97,6 +178,7 @@ def login_view(request):
 
     return render(request, 'accounts/login.html', {
         'next': request.GET.get('next', ''),
+        'pending_verify_email': request.session.get('pending_verify_email', ''),
     })
 
 
@@ -190,7 +272,22 @@ def register_view(request):
                     organization=org,
                     user=user,
                 )
-            messages.success(request, 'Registration successful! You can now sign in.')
+            get_or_create_preference(user)
+            _send_welcome_email(request, user, org=org)
+            if email:
+                ok_otp, _, _ = issue_otp(
+                    destination=email,
+                    purpose=OTPVerification.Purpose.EMAIL_VERIFICATION,
+                    user=user,
+                    bypass_cooldown=True,
+                )
+                request.session['pending_verify_email'] = email.lower()
+                if ok_otp:
+                    messages.success(request, 'Registration successful! Welcome email & 6-digit verification OTP sent to your email. You can verify your email anytime or sign in now.')
+                else:
+                    messages.success(request, 'Registration successful! You can now sign in.')
+            else:
+                messages.success(request, 'Registration successful! You can now sign in.')
             return redirect('accounts:login')
 
     return render(request, 'accounts/register.html', {
@@ -206,6 +303,7 @@ def profile_view(request):
         last_name = request.POST.get('last_name', '').strip()
         email = request.POST.get('email', '').strip()
         phone = request.POST.get('phone', '').strip()
+        two_factor_req = request.POST.get('two_factor_enabled') == 'on'
         profile_image = request.FILES.get('profile_image')
 
         valid, err = validate_uploaded_file(profile_image, allowed_extensions=ALLOWED_IMAGE_EXTENSIONS)
@@ -213,10 +311,25 @@ def profile_view(request):
             messages.error(request, err)
             return render(request, 'accounts/profile.html', {'user_obj': user})
 
+        email_changed = (email.lower() != (user.email or '').strip().lower())
         user.first_name = first_name
         user.last_name = last_name
         user.email = email
         user.phone = phone
+        if email_changed:
+            user.email_verified = False
+            user.two_factor_enabled = False
+        if two_factor_req:
+            if not email or not user.email_verified or email_changed:
+                messages.warning(
+                    request,
+                    'Please verify your email address via OTP before enabling two-step login verification.',
+                )
+                user.two_factor_enabled = False
+            else:
+                user.two_factor_enabled = True
+        else:
+            user.two_factor_enabled = False
         if profile_image:
             user.profile_image = profile_image
         user.save()
@@ -225,7 +338,10 @@ def profile_view(request):
         messages.success(request, 'Profile updated successfully.')
         return redirect('accounts:profile')
 
-    return render(request, 'accounts/profile.html', {'user_obj': user})
+    return render(request, 'accounts/profile.html', {
+        'user_obj': user,
+        'smtp_status': is_smtp_configured(),
+    })
 
 
 @login_required
@@ -236,6 +352,21 @@ def change_password_view(request):
             user = form.save()
             update_session_auth_hash(request, user)
             log_activity(request, ActivityLog.Action.SECURITY, 'accounts', 'Changed account password', obj=user)
+            if user.email:
+                send_email_reliable(
+                    to_email=user.email,
+                    subject='Smart-TMS Security Alert: Password Changed',
+                    template_name='password_changed',
+                    context={
+                        'recipient_name': user.get_full_name() or user.username,
+                        'method_label': 'account security settings',
+                        'badge_text': 'Security Notice',
+                    },
+                    recipient=user,
+                    organization=user.organization,
+                    category=Notification.Category.SYSTEM,
+                    is_critical=True,
+                )
             messages.success(request, 'Your password has been updated.')
             return redirect('accounts:profile')
         for field, errs in form.errors.items():
@@ -374,6 +505,8 @@ def user_create(request):
                     obj=new_user,
                     organization=org,
                 )
+                get_or_create_preference(new_user)
+                _send_welcome_email(request, new_user, org=org)
                 messages.success(request, f'User "{new_user.username}" created.')
                 return redirect('accounts:user_list')
 
@@ -437,6 +570,9 @@ def user_edit(request, pk):
 
         target.first_name = first_name
         target.last_name = last_name
+        if email.lower() != (target.email or '').strip().lower():
+            target.email_verified = False
+            target.two_factor_enabled = False
         target.email = email
         target.phone = phone
         target.role = new_role
@@ -497,6 +633,21 @@ def user_toggle_active(request, pk):
     target.save(update_fields=['is_active', 'updated_at'])
     state_label = 'activated' if target.is_active else 'deactivated'
     log_activity(request, ActivityLog.Action.STATUS_CHANGE, 'accounts', f'{state_label} user {target.username}', obj=target)
+    if target.email:
+        send_email_reliable(
+            to_email=target.email,
+            subject=f'Smart-TMS Account {state_label.title()}',
+            template_name='account_status',
+            context={
+                'recipient_name': target.get_full_name() or target.username,
+                'status_message': f'Your Smart-TMS account ({target.username}) has been {state_label} by an administrator.',
+                'badge_text': 'Account Status',
+            },
+            recipient=target,
+            organization=target.organization,
+            category=Notification.Category.SYSTEM,
+            is_critical=True,
+        )
     messages.success(request, f'User "{target.username}" {state_label}.')
     return redirect('accounts:user_list')
 
@@ -610,6 +761,9 @@ def permission_matrix(request):
 
 @role_required(User.Role.SUPER_ADMIN)
 def system_settings_view(request):
+    smtp_info = is_smtp_configured()
+    sms_info = is_sms_configured()
+    wa_info = is_whatsapp_configured()
     integrations = [
         {
             'name': 'Google Maps API',
@@ -630,17 +784,28 @@ def system_settings_view(request):
         },
         {
             'name': 'SMTP Email Service',
-            'configured': bool(settings.EMAIL_HOST),
+            'configured': smtp_info['smtp_ready'],
             'env_var': 'EMAIL_BACKEND, EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD',
-            'purpose': 'Password reset emails and automated email notifications',
+            'purpose': (
+                f"OTP & transactional emails ({smtp_info['host']}:{smtp_info['port']}, sender {smtp_info['masked_user']})"
+                if smtp_info['smtp_ready']
+                else 'OTP & automated email notifications (currently using local/console fallback backend)'
+            ),
             'fallback': 'Console email backend and in-app notification center.',
         },
         {
-            'name': 'SMS / WhatsApp Gateway',
-            'configured': bool(settings.SMS_WEBHOOK_URL or settings.WHATSAPP_WEBHOOK_URL),
-            'env_var': 'SMS_WEBHOOK_URL, WHATSAPP_WEBHOOK_URL',
-            'purpose': 'Trip & payment SMS/WhatsApp alerts',
-            'fallback': 'In-app notifications with full alert history.',
+            'name': 'SMS Gateway (Twilio / MSG91)',
+            'configured': sms_info['enabled'],
+            'env_var': 'SMS_PROVIDER, TWILIO_ACCOUNT_SID/AUTH_TOKEN/FROM_NUMBER or MSG91_AUTH_KEY/TEMPLATE_ID/SENDER_ID',
+            'purpose': f"Optional urgent SMS & OTP alerts ({sms_info['provider']})",
+            'fallback': 'SMS alerts stay safely disabled until provider keys are set; Email + In-App remain active.',
+        },
+        {
+            'name': 'WhatsApp Business Cloud API',
+            'configured': wa_info['enabled'],
+            'env_var': 'WHATSAPP_API_URL, WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID',
+            'purpose': f"Optional official WhatsApp trip & payment updates ({wa_info['provider']})",
+            'fallback': 'WhatsApp integration stays disabled until official Cloud API credentials are configured.',
         },
         {
             'name': 'FASTag API Integration',
@@ -661,6 +826,9 @@ def system_settings_view(request):
         'integrations': integrations,
         'db_engine': settings.DATABASES['default']['ENGINE'],
         'time_zone': settings.TIME_ZONE,
+        'smtp_info': smtp_info,
+        'sms_info': sms_info,
+        'wa_info': wa_info,
     })
 
 
@@ -691,3 +859,352 @@ def database_backup_export(request):
     response = HttpResponse(buf.getvalue(), content_type='application/json')
     response['Content-Disposition'] = f'attachment; filename="smart_tms_backup_{timestamp}.json"'
     return response
+
+
+def verify_email_view(request):
+    """Verify an email address using a cryptographically generated 6-digit single-use OTP."""
+    if request.user.is_authenticated:
+        initial_email = (request.user.email or '').strip().lower()
+    else:
+        initial_email = (
+            request.GET.get('email')
+            or request.session.get('pending_verify_email', '')
+        ).strip().lower()
+
+    if request.method == 'POST':
+        action = request.POST.get('action', 'verify').strip()
+        if request.user.is_authenticated:
+            email = (request.user.email or '').strip().lower()
+        else:
+            email = (request.POST.get('email') or initial_email).strip().lower()
+        if not email:
+            messages.error(request, 'Please enter your email address.')
+            return render(request, 'accounts/otp_verify.html', {
+                'mode': 'email_verification',
+                'page_title': 'Verify Email Address',
+                'subtitle': 'Confirm your email address with a 6-digit one-time verification code.',
+                'email': email,
+                'masked_email': _mask_email(email),
+                'purpose': OTPVerification.Purpose.EMAIL_VERIFICATION,
+                'cooldown_seconds': 0,
+                'allow_email_edit': not request.user.is_authenticated,
+            })
+
+        request.session['pending_verify_email'] = email
+        if action == 'send':
+            target_user = request.user if (request.user.is_authenticated and (request.user.email or '').lower() == email) else User.objects.filter(email__iexact=email, is_active=True).first()
+            if target_user:
+                ok, msg, _ = issue_otp(
+                    destination=email,
+                    purpose=OTPVerification.Purpose.EMAIL_VERIFICATION,
+                    user=target_user,
+                )
+                if not ok and 'wait' in msg.lower():
+                    messages.warning(request, msg)
+                else:
+                    messages.info(request, 'If an active account matches this email, a 6-digit verification code has been sent.')
+            else:
+                messages.info(request, 'If an active account matches this email, a 6-digit verification code has been sent.')
+            return redirect('accounts:verify_email')
+
+        otp_code = request.POST.get('otp_code', '').strip()
+        ok, msg, otp_obj = verify_otp(
+            destination=email,
+            purpose=OTPVerification.Purpose.EMAIL_VERIFICATION,
+            code=otp_code,
+        )
+        if ok:
+            target_user = (otp_obj.user if otp_obj and otp_obj.user_id else None) or User.objects.filter(email__iexact=email, is_active=True).first()
+            if target_user and not target_user.email_verified:
+                target_user.email_verified = True
+                target_user.save(update_fields=['email_verified', 'updated_at'])
+            log_activity(
+                request,
+                ActivityLog.Action.SECURITY,
+                'accounts',
+                f'Verified email address via OTP for {target_user.username if target_user else email}',
+                obj=target_user,
+                user=target_user,
+            )
+            request.session.pop('pending_verify_email', None)
+            messages.success(request, 'Email address verified successfully.')
+            if request.user.is_authenticated:
+                return redirect('accounts:profile')
+            return redirect('accounts:login')
+        messages.error(request, msg)
+        initial_email = email
+
+    return render(request, 'accounts/otp_verify.html', {
+        'mode': 'email_verification',
+        'page_title': 'Verify Email Address',
+        'subtitle': 'Enter the 6-digit verification code sent to your email address.',
+        'email': initial_email,
+        'masked_email': _mask_email(initial_email),
+        'purpose': OTPVerification.Purpose.EMAIL_VERIFICATION,
+        'cooldown_seconds': get_resend_wait_seconds(initial_email, OTPVerification.Purpose.EMAIL_VERIFICATION) if initial_email else 0,
+        'allow_email_edit': not request.user.is_authenticated,
+        'expiry_minutes': getattr(settings, 'OTP_EXPIRY_MINUTES', 5),
+    })
+
+
+def login_otp_view(request):
+    """Complete two-step login using a 6-digit OTP sent to the user's email."""
+    user_id = request.session.get('pending_2fa_user_id')
+    if not user_id:
+        messages.error(request, 'No pending two-step verification session. Please sign in again.')
+        return redirect('accounts:login')
+
+    user = User.objects.filter(pk=user_id, is_active=True).first()
+    if not user or not user.email:
+        request.session.pop('pending_2fa_user_id', None)
+        messages.error(request, 'Unable to verify two-step session. Please sign in again.')
+        return redirect('accounts:login')
+
+    if request.method == 'POST':
+        otp_code = request.POST.get('otp_code', '').strip()
+        ok, msg, _ = verify_otp(
+            destination=user.email,
+            purpose=OTPVerification.Purpose.LOGIN_2FA,
+            code=otp_code,
+        )
+        if ok:
+            next_url = request.session.pop('pending_2fa_next', '')
+            request.session.pop('pending_2fa_user_id', None)
+            messages.success(request, 'Two-step verification successful.')
+            return _complete_login(request, user, next_url=next_url)
+        messages.error(request, msg)
+
+    return render(request, 'accounts/otp_verify.html', {
+        'mode': 'login_2fa',
+        'page_title': 'Two-Step Login Verification',
+        'subtitle': 'Enter the 6-digit security OTP sent to your registered email to finish signing in.',
+        'email': user.email.lower(),
+        'masked_email': _mask_email(user.email),
+        'purpose': OTPVerification.Purpose.LOGIN_2FA,
+        'cooldown_seconds': get_resend_wait_seconds(user.email, OTPVerification.Purpose.LOGIN_2FA),
+        'allow_email_edit': False,
+        'expiry_minutes': getattr(settings, 'OTP_EXPIRY_MINUTES', 5),
+    })
+
+
+def resend_otp_view(request):
+    """Safely resend OTP with server-side cooldown, rate limiting, and anti-enumeration."""
+    if request.method != 'POST':
+        return redirect('accounts:login')
+
+    purpose = request.POST.get('purpose', '').strip()
+    email = request.POST.get('email', '').strip().lower()
+    valid_purposes = {
+        OTPVerification.Purpose.EMAIL_VERIFICATION,
+        OTPVerification.Purpose.PASSWORD_RESET,
+        OTPVerification.Purpose.LOGIN_2FA,
+    }
+    if purpose not in valid_purposes:
+        return JsonResponse({'ok': False, 'message': 'Invalid OTP purpose.'}, status=400) if request.headers.get('X-Requested-With') == 'XMLHttpRequest' else redirect('accounts:login')
+
+    if purpose == OTPVerification.Purpose.LOGIN_2FA:
+        uid = request.session.get('pending_2fa_user_id')
+        target_user = User.objects.filter(pk=uid, is_active=True).first() if uid else None
+        email = target_user.email.lower() if target_user and target_user.email else ''
+    elif purpose == OTPVerification.Purpose.PASSWORD_RESET:
+        email = (request.session.get('reset_otp_email') or email).strip().lower()
+        target_user = User.objects.filter(email__iexact=email, is_active=True).first() if email else None
+    else:
+        email = (request.session.get('pending_verify_email') or (request.user.email if request.user.is_authenticated else '') or email).strip().lower()
+        target_user = User.objects.filter(email__iexact=email, is_active=True).first() if email else None
+
+    if not email:
+        msg = 'No destination email found for resend.'
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({'ok': False, 'message': msg}, status=400)
+        messages.error(request, msg)
+        return redirect('accounts:login')
+
+    wait_secs = get_resend_wait_seconds(email, purpose)
+    if wait_secs > 0:
+        msg = f'Please wait {wait_secs} second(s) before requesting a new OTP.'
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({'ok': False, 'message': msg, 'cooldown_seconds': wait_secs}, status=429)
+        messages.warning(request, msg)
+    elif target_user:
+        ok, msg, _ = issue_otp(destination=email, purpose=purpose, user=target_user)
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({
+                'ok': ok,
+                'message': 'If an eligible account matches, a fresh OTP has been sent.' if purpose != OTPVerification.Purpose.LOGIN_2FA else msg,
+                'cooldown_seconds': int(getattr(settings, 'OTP_RESEND_COOLDOWN_SECONDS', 60)) if ok else get_resend_wait_seconds(email, purpose),
+            }, status=200 if ok else 429)
+        messages.info(request, 'A fresh 6-digit OTP has been sent to your email.' if ok else msg)
+    else:
+        # Anti-enumeration neutral success response
+        neutral_msg = 'If an eligible account matches that email, a fresh OTP has been sent.'
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({'ok': True, 'message': neutral_msg, 'cooldown_seconds': int(getattr(settings, 'OTP_RESEND_COOLDOWN_SECONDS', 60))})
+        messages.info(request, neutral_msg)
+
+    fallback_map = {
+        OTPVerification.Purpose.LOGIN_2FA: 'accounts:login_otp',
+        OTPVerification.Purpose.PASSWORD_RESET: 'accounts:password_reset_verify',
+        OTPVerification.Purpose.EMAIL_VERIFICATION: 'accounts:verify_email',
+    }
+    return redirect(fallback_map.get(purpose, 'accounts:login'))
+
+
+def password_reset_otp_request(request):
+    """Step 1 of Password Recovery: accept email and issue hashed 6-digit OTP without user enumeration."""
+    if request.method == 'POST':
+        email = request.POST.get('email', '').strip().lower()
+        if not email:
+            messages.error(request, 'Please enter your registered email address.')
+            return render(request, 'accounts/password_reset.html')
+
+        request.session['reset_otp_email'] = email
+        request.session.pop('reset_otp_verified_user_id', None)
+        request.session.pop('reset_otp_verified_at', None)
+
+        target_user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if target_user:
+            issue_otp(
+                destination=email,
+                purpose=OTPVerification.Purpose.PASSWORD_RESET,
+                user=target_user,
+            )
+            log_activity(
+                request,
+                ActivityLog.Action.SECURITY,
+                'accounts',
+                f'Requested password reset OTP for {target_user.username}',
+                obj=target_user,
+                user=target_user,
+            )
+
+        messages.info(
+            request,
+            'If an active account matches that email address, a 6-digit password reset code has been sent.',
+        )
+        return redirect('accounts:password_reset_verify')
+
+    return render(request, 'accounts/password_reset.html')
+
+
+def password_reset_otp_verify(request):
+    """Step 2 of Password Recovery: verify the 6-digit OTP before allowing password entry."""
+    email = (request.session.get('reset_otp_email') or '').strip().lower()
+    if not email:
+        messages.error(request, 'Please enter your email address first to receive a password reset OTP.')
+        return redirect('accounts:password_reset')
+
+    if request.method == 'POST':
+        otp_code = request.POST.get('otp_code', '').strip()
+        ok, msg, otp_obj = verify_otp(
+            destination=email,
+            purpose=OTPVerification.Purpose.PASSWORD_RESET,
+            code=otp_code,
+        )
+        if ok and otp_obj and otp_obj.user_id and otp_obj.user.is_active:
+            request.session['reset_otp_verified_user_id'] = otp_obj.user_id
+            request.session['reset_otp_verified_id'] = otp_obj.pk
+            request.session['reset_otp_verified_at'] = timezone.now().timestamp()
+            messages.success(request, 'OTP verified. Choose a strong new password below.')
+            return redirect('accounts:password_reset_set_new')
+        messages.error(request, msg if not ok else 'Unable to locate an active account for this OTP.')
+
+    return render(request, 'accounts/otp_verify.html', {
+        'mode': 'password_reset',
+        'page_title': 'Verify Password Reset OTP',
+        'subtitle': 'Enter the 6-digit recovery code sent to your email address.',
+        'email': email,
+        'masked_email': _mask_email(email),
+        'purpose': OTPVerification.Purpose.PASSWORD_RESET,
+        'cooldown_seconds': get_resend_wait_seconds(email, OTPVerification.Purpose.PASSWORD_RESET),
+        'allow_email_edit': False,
+        'expiry_minutes': getattr(settings, 'OTP_EXPIRY_MINUTES', 5),
+    })
+
+
+def password_reset_otp_confirm(request):
+    """Step 3 of Password Recovery: validate new password, update hash, invalidate OTPs, send confirmation email."""
+    user_id = request.session.get('reset_otp_verified_user_id')
+    verified_otp_id = request.session.get('reset_otp_verified_id')
+    verified_at = request.session.get('reset_otp_verified_at')
+    email = (request.session.get('reset_otp_email') or '').strip().lower()
+
+    if not user_id or not verified_otp_id or not verified_at or (timezone.now().timestamp() - float(verified_at)) > 600:
+        request.session.pop('reset_otp_verified_user_id', None)
+        request.session.pop('reset_otp_verified_id', None)
+        request.session.pop('reset_otp_verified_at', None)
+        messages.error(request, 'Password reset verification session expired. Please request a new OTP.')
+        return redirect('accounts:password_reset')
+
+    user = User.objects.filter(pk=user_id, is_active=True).first()
+    verified_otp = (
+        OTPVerification.objects.filter(
+            pk=verified_otp_id,
+            user=user,
+            purpose=OTPVerification.Purpose.PASSWORD_RESET,
+            is_used=True,
+            is_invalidated=False,
+        ).first()
+        if user
+        else None
+    )
+    if not user or not verified_otp:
+        request.session.pop('reset_otp_verified_user_id', None)
+        request.session.pop('reset_otp_verified_id', None)
+        request.session.pop('reset_otp_verified_at', None)
+        messages.error(request, 'Valid OTP verification is required before resetting your password.')
+        return redirect('accounts:password_reset')
+
+    if request.method == 'POST':
+        pw1 = request.POST.get('new_password1', '')
+        pw2 = request.POST.get('new_password2', '')
+        if pw1 != pw2:
+            messages.error(request, 'The two password fields did not match.')
+        else:
+            try:
+                validate_password(pw1, user=user)
+            except ValidationError as exc:
+                for err in exc.messages:
+                    messages.error(request, err)
+            else:
+                user.set_password(pw1)
+                user.save(update_fields=['password', 'updated_at'])
+                verified_otp.is_invalidated = True
+                verified_otp.save(update_fields=['is_invalidated'])
+                if email:
+                    invalidate_otps(email, OTPVerification.Purpose.PASSWORD_RESET)
+                log_activity(
+                    request,
+                    ActivityLog.Action.SECURITY,
+                    'accounts',
+                    f'Completed OTP password reset for {user.username}',
+                    obj=user,
+                    user=user,
+                )
+                if user.email:
+                    send_email_reliable(
+                        to_email=user.email,
+                        subject='Smart-TMS Security Alert: Password Reset Completed',
+                        template_name='password_changed',
+                        context={
+                            'recipient_name': user.get_full_name() or user.username,
+                            'method_label': 'OTP password recovery',
+                            'badge_text': 'Security Notice',
+                        },
+                        recipient=user,
+                        organization=user.organization,
+                        category=Notification.Category.SYSTEM,
+                        is_critical=True,
+                    )
+                request.session.pop('reset_otp_email', None)
+                request.session.pop('reset_otp_verified_user_id', None)
+                request.session.pop('reset_otp_verified_id', None)
+                request.session.pop('reset_otp_verified_at', None)
+                messages.success(request, 'Your password has been reset successfully. You can now sign in.')
+                return redirect('accounts:login')
+
+    return render(request, 'accounts/password_reset_confirm.html', {
+        'validlink': True,
+        'otp_mode': True,
+        'masked_email': _mask_email(email or user.email),
+    })

@@ -1,0 +1,46 @@
+{% extends 'website/base_public.html' %}
+{% block content %}
+<section class="tms-pub-banner">
+  <div class="container">
+    <span class="tms-section-eyebrow"><i class="bi bi-journal-richtext"></i>Logistics Journal</span>
+    <h1 class="fw-bold display-6 mb-2">Insights &amp; Operations Updates</h1>
+    <p class="text-muted mb-0" style="max-width: 680px;">Practical perspectives on freight movement, fleet maintenance discipline, and shipment security.</p>
+  </div>
+</section>
+
+<section class="tms-pub-section">
+  <div class="container">
+    {% if categories %}
+    <div class="d-flex flex-wrap gap-2 mb-4">
+      <a href="{% url 'website:blog_list' %}" class="btn btn-sm {% if not selected_category %}btn-primary{% else %}btn-outline-secondary{% endif %}">All Articles</a>
+      {% for cat in categories %}
+        <a href="?category={{ cat|urlencode }}" class="btn btn-sm {% if selected_category|lower == cat|lower %}btn-primary{% else %}btn-outline-secondary{% endif %}">{{ cat }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="row g-4">
+      {% for post in page_obj %}
+      <div class="col-md-6 col-lg-4">
+        <article class="tms-feature-card d-flex flex-column">
+          {% if post.featured_image %}
+            <img src="{{ post.featured_image.url }}" alt="{{ post.title }}" class="rounded-3 mb-3 w-100" style="height: 185px; object-fit: cover;">
+          {% endif %}
+          <div class="d-flex justify-content-between align-items-center mb-2 small">
+            <span class="badge bg-info-subtle text-info-emphasis">{{ post.category }}</span>
+            <span class="text-muted">{{ post.published_at|date:"M d, Y" }}</span>
+          </div>
+          <h5 class="fw-bold mb-2">{{ post.title }}</h5>
+          <p class="small text-muted flex-grow-1 mb-3">{{ post.excerpt }}</p>
+          <a href="{% url 'website:blog_detail' post.slug %}" class="btn btn-outline-primary btn-sm mt-auto">Read Article <i class="bi bi-arrow-right ms-1"></i></a>
+        </article>
+      </div>
+      {% empty %}
+        <div class="col-12">{% include 'partials/empty_state.html' with title="No published articles yet" %}</div>
+      {% endfor %}
+    </div>
+
+    {% include 'partials/pagination.html' %}
+  </div>
+</section>
+{% endblock %}

@@ -4,7 +4,7 @@ from . import views
 app_name = 'dashboard'
 
 urlpatterns = [
-    path('', views.home, name='home'),
+    path('dashboard/', views.home, name='home'),
 
     # Driver Portal
     path('driver-portal/', views.driver_portal, name='driver_portal'),

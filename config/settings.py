@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     'notifications',
     'reports',
     'assistant',
+    'website',
 ]
 
 MIDDLEWARE = [
@@ -84,6 +85,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'accounts.context_processors.tms_context',
+                'website.context_processors.website_context',
             ],
         },
     },
@@ -165,9 +167,17 @@ EMAIL_BACKEND = config('EMAIL_BACKEND', default='django.core.mail.backends.conso
 EMAIL_HOST = config('EMAIL_HOST', default='')
 EMAIL_PORT = config('EMAIL_PORT', default=587, cast=int)
 EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=True, cast=bool)
+EMAIL_USE_SSL = config('EMAIL_USE_SSL', default=False, cast=bool)
+EMAIL_TIMEOUT = config('EMAIL_TIMEOUT', default=10, cast=int)
 EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
 EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
-DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='noreply@smarttms.local')
+DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='Smart-TMS <noreply@smarttms.local>')
+
+# OTP & Notification Configuration
+OTP_EXPIRY_MINUTES = config('OTP_EXPIRY_MINUTES', default=5, cast=int)
+OTP_RESEND_COOLDOWN_SECONDS = config('OTP_RESEND_COOLDOWN_SECONDS', default=60, cast=int)
+OTP_MAX_ATTEMPTS = config('OTP_MAX_ATTEMPTS', default=5, cast=int)
+OTP_RATE_LIMIT_PER_HOUR = config('OTP_RATE_LIMIT_PER_HOUR', default=6, cast=int)
 
 # Optional external integration keys (graceful local fallbacks when unset)
 GOOGLE_MAPS_API_KEY = config('GOOGLE_MAPS_API_KEY', default='')
@@ -175,8 +185,23 @@ RAZORPAY_KEY_ID = config('RAZORPAY_KEY_ID', default='')
 RAZORPAY_KEY_SECRET = config('RAZORPAY_KEY_SECRET', default='')
 RAZORPAY_WEBHOOK_SECRET = config('RAZORPAY_WEBHOOK_SECRET', default='')
 RAZORPAY_CURRENCY = config('RAZORPAY_CURRENCY', default='INR')
+
+# Optional SMS Provider (twilio | msg91 | disabled when unset)
+SMS_PROVIDER = config('SMS_PROVIDER', default='')
 SMS_WEBHOOK_URL = config('SMS_WEBHOOK_URL', default='')
+TWILIO_ACCOUNT_SID = config('TWILIO_ACCOUNT_SID', default='')
+TWILIO_AUTH_TOKEN = config('TWILIO_AUTH_TOKEN', default='')
+TWILIO_FROM_NUMBER = config('TWILIO_FROM_NUMBER', default='')
+MSG91_AUTH_KEY = config('MSG91_AUTH_KEY', default='')
+MSG91_TEMPLATE_ID = config('MSG91_TEMPLATE_ID', default='')
+MSG91_SENDER_ID = config('MSG91_SENDER_ID', default='SMTTMS')
+
+# Optional Official WhatsApp Business Cloud API
+WHATSAPP_API_URL = config('WHATSAPP_API_URL', default='')
+WHATSAPP_ACCESS_TOKEN = config('WHATSAPP_ACCESS_TOKEN', default='')
+WHATSAPP_PHONE_NUMBER_ID = config('WHATSAPP_PHONE_NUMBER_ID', default='')
 WHATSAPP_WEBHOOK_URL = config('WHATSAPP_WEBHOOK_URL', default='')
+
 FASTAG_API_URL = config('FASTAG_API_URL', default='')
 GEMINI_API_KEY = config('GEMINI_API_KEY', default='')
 GEMINI_MODEL = config('GEMINI_MODEL', default='gemini-2.5-flash')

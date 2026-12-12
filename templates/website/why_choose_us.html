@@ -1,0 +1,68 @@
+{% extends 'website/base_public.html' %}
+{% block content %}
+<section class="tms-pub-banner">
+  <div class="container">
+    <span class="tms-section-eyebrow"><i class="bi bi-award"></i>Why Choose {{ site.company_name }}</span>
+    <h1 class="fw-bold display-6 mb-2">{{ site.why_choose_title }}</h1>
+    <p class="lead text-muted mb-0" style="max-width: 720px;">{{ site.why_choose_intro }}</p>
+  </div>
+</section>
+
+<section class="tms-pub-section">
+  <div class="container">
+    <div class="row g-4 mb-5">
+      <div class="col-md-6 col-lg-4">
+        <div class="tms-feature-card">
+          <div class="tms-icon-pill mb-3"><i class="bi bi-truck"></i></div>
+          <h5 class="fw-bold">Reliable Transportation Workflows</h5>
+          <p class="small text-muted mb-0">Bookings advance through structured validation from Pending Review quotes to confirmed vehicle and driver assignment without double-booking conflicts.</p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="tms-feature-card">
+          <div class="tms-icon-pill mb-3"><i class="bi bi-wrench-adjustable-circle"></i></div>
+          <h5 class="fw-bold">Proactive Fleet Maintenance</h5>
+          <p class="small text-muted mb-0">Automated service thresholds and document expiry alerts track insurance, PUC, fitness, permit, and mechanical health across every active fleet unit.</p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="tms-feature-card">
+          <div class="tms-icon-pill mb-3"><i class="bi bi-geo-alt"></i></div>
+          <h5 class="fw-bold">Honest Shipment Visibility</h5>
+          <p class="small text-muted mb-0">High-entropy token tracking displays real trip status milestones, delivery arrival timestamps, and GPS signal freshness honestly without fabricating movement.</p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="tms-feature-card">
+          <div class="tms-icon-pill mb-3"><i class="bi bi-shield-check"></i></div>
+          <h5 class="fw-bold">Secure Delivery Verification</h5>
+          <p class="small text-muted mb-0">Delivered consignments record proof-of-delivery uploads and recipient confirmations visible safely inside your Customer Portal.</p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="tms-feature-card">
+          <div class="tms-icon-pill mb-3"><i class="bi bi-receipt"></i></div>
+          <h5 class="fw-bold">Transparent Communication &amp; Billing</h5>
+          <p class="small text-muted mb-0">Receive prompt email acknowledgments on quotes, bookings, trip updates, invoices, and verified payments with downloadable PDF receipts.</p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-4">
+        <div class="tms-feature-card">
+          <div class="tms-icon-pill mb-3"><i class="bi bi-headset"></i></div>
+          <h5 class="fw-bold">Dedicated Customer Support</h5>
+          <p class="small text-muted mb-0">Inquiries, quotes, and billing queries receive unique tracking references routed directly to authorized organization staff.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="tms-cta-box text-center">
+      <h3 class="fw-bold mb-2">Experience Disciplined Freight Operations</h3>
+      <p class="text-light opacity-75 mb-4">Request a quote for your next lane or register for the Smart-TMS Customer Portal.</p>
+      <div class="d-flex justify-content-center flex-wrap gap-2">
+        <a href="{% url 'website:request_quote' %}" class="btn btn-info text-dark fw-bold px-4">Request a Quote</a>
+        <a href="{% url 'public_register' %}" class="btn btn-outline-light px-4">Register Customer Account</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

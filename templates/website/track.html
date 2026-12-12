@@ -1,0 +1,164 @@
+{% extends 'website/base_public.html' %}
+{% load static %}
+{% block extra_css %}
+<link href="{% static 'vendor/leaflet/leaflet.css' %}" rel="stylesheet">
+{% endblock %}
+{% block content %}
+<section class="tms-pub-banner">
+  <div class="container">
+    <span class="tms-section-eyebrow"><i class="bi bi-geo-alt-fill"></i>Public Tracking</span>
+    <h1 class="fw-bold display-6 mb-2">Track Your Shipment</h1>
+    <p class="text-muted mb-0" style="max-width: 720px;">Enter your high-entropy Booking Tracking Token to view verified dispatch milestones and permitted route updates.</p>
+  </div>
+</section>
+
+<section class="tms-pub-section">
+  <div class="container">
+    <div class="row justify-content-center mb-4">
+      <div class="col-lg-9">
+        <div class="tms-feature-card">
+          <form method="get" class="row g-2 align-items-center" data-loading="true">
+            <div class="col-md-9">
+              <label for="id_track_token" class="visually-hidden">Tracking Token</label>
+              <div class="input-group input-group-lg">
+                <span class="input-group-text bg-transparent"><i class="bi bi-qr-code-scan text-primary"></i></span>
+                <input type="text" id="id_track_token" name="token" value="{{ ref }}" class="form-control font-mono" placeholder="Paste Tracking Token from booking or QR receipt..." required minlength="8">
+              </div>
+            </div>
+            <div class="col-md-3">
+              <button type="submit" class="btn btn-primary btn-lg w-100 fw-semibold">Track Shipment</button>
+            </div>
+          </form>
+          <div class="form-text small mt-2">
+            Public lookups require the private Tracking Token. Registered customers can view full invoices, POD images, and bookings in the <a href="{% url 'public_login' %}">Customer Portal</a>.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {% if error_message %}
+    <div class="row justify-content-center">
+      <div class="col-lg-9">
+        <div class="alert alert-warning d-flex align-items-center gap-2">
+          <i class="bi bi-exclamation-triangle-fill"></i>
+          <span>{{ error_message }}</span>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if booking %}
+    <div class="row justify-content-center">
+      <div class="col-lg-9">
+        <div class="tms-feature-card">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-4 border-bottom">
+            <div>
+              <div class="small text-muted text-uppercase fw-semibold">Verified Shipment Reference</div>
+              <h4 class="fw-bold font-mono mb-0">{{ booking.tracking_token }}</h4>
+            </div>
+            <span class="badge bg-primary fs-6 px-3 py-2">{{ booking.get_status_display }}</span>
+          </div>
+
+          <!-- Progress Stepper -->
+          <div class="tms-stepper mb-4 pb-3 border-bottom">
+            <div class="tms-step {% if booking.status != 'cancelled' %}done{% endif %}">
+              <div class="tms-step-dot"><i class="bi bi-journal-check"></i></div>
+              <div>Booked</div>
+            </div>
+            <div class="tms-step {% if booking.status in 'confirmed,vehicle_assigned,in_transit,delivered' %}done{% endif %}">
+              <div class="tms-step-dot"><i class="bi bi-truck"></i></div>
+              <div>Confirmed</div>
+            </div>
+            <div class="tms-step {% if booking.status == 'in_transit' %}active{% elif booking.status == 'delivered' %}done{% endif %}">
+              <div class="tms-step-dot"><i class="bi bi-signpost-split"></i></div>
+              <div>In Transit</div>
+            </div>
+            <div class="tms-step {% if booking.status == 'delivered' %}done{% endif %}">
+              <div class="tms-step-dot"><i class="bi bi-patch-check-fill"></i></div>
+              <div>Delivered</div>
+            </div>
+          </div>
+
+          <!-- Safe Route & Telemetry Summary (Zero Private Customer/Driver/Billing Info) -->
+          <div class="row g-3 mb-4">
+            <div class="col-md-6">
+              <div class="p-3 rounded-3 border h-100" style="background: var(--tms-surface-subtle);">
+                <div class="small text-uppercase fw-bold text-primary mb-2">Shipment Route &amp; Cargo</div>
+                <div class="small mb-1"><strong>Origin:</strong> {{ booking.pickup_address }}</div>
+                <div class="small mb-1"><strong>Destination:</strong> {{ booking.delivery_address }}</div>
+                <div class="small mb-1"><strong>Cargo:</strong> {{ booking.material_description }} ({{ booking.weight }} {{ booking.weight_unit }})</div>
+                {% if booking.expected_delivery_date %}
+                  <div class="small"><strong>Expected Date:</strong> {{ booking.expected_delivery_date }}</div>
+                {% endif %}
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="p-3 rounded-3 border h-100" style="background: var(--tms-surface-subtle);">
+                <div class="small text-uppercase fw-bold text-primary mb-2">GPS &amp; Dispatch Status</div>
+                <div class="small mb-2">
+                  <strong>Signal Status:</strong>
+                  <span class="badge {{ freshness.badge_class }}">{{ freshness.label }}</span>
+                </div>
+                {% if can_view_telemetry and latest_log %}
+                  <div class="small mb-1"><strong>Last Update:</strong> {{ latest_log.recorded_at|date:"Y-m-d H:i" }}</div>
+                  {% if latest_log.location_note %}<div class="small text-muted">Note: {{ latest_log.location_note }}</div>{% endif %}
+                {% else %}
+                  <div class="small text-muted">No live GPS coordinates recorded for this shipment yet. Status milestones update as dispatch advances.</div>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+
+          {% if can_view_telemetry %}
+          <div class="mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h6 class="fw-bold mb-0">Permitted Route Visualization (OpenStreetMap)</h6>
+              <span class="badge {{ freshness.badge_class }}">{{ freshness.label }}</span>
+            </div>
+            <div class="tms-map-wrap">
+              <div id="websitePublicTrackMap" class="tms-map-container tms-map-container--md rounded-3 border"></div>
+            </div>
+          </div>
+          {% endif %}
+
+          <h6 class="fw-bold mb-2">Transit Milestones</h6>
+          {% for t in trips %}
+          <div class="p-3 rounded-3 border mb-2 small" style="background: var(--tms-surface-subtle);">
+            <div class="d-flex justify-content-between align-items-center">
+              <span class="fw-semibold">{{ t.starting_location }} &rarr; {{ t.destination }}</span>
+              <span class="badge bg-info-subtle text-info-emphasis">{{ t.get_status_display }}</span>
+            </div>
+            {% if t.start_time %}<div class="text-muted mt-1">Dispatched: {{ t.start_time|date:"Y-m-d H:i" }}</div>{% endif %}
+            {% if t.actual_arrival %}<div class="text-success fw-semibold mt-1"><i class="bi bi-patch-check-fill me-1"></i>Delivery Confirmed: {{ t.actual_arrival|date:"Y-m-d H:i" }}</div>{% endif %}
+          </div>
+          {% empty %}
+          <p class="small text-muted mb-0">Trip dispatch has not started yet.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+{% block extra_js %}
+{% if booking and can_view_telemetry %}
+<script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+<script src="{% static 'js/smart_tms_maps.js' %}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const pts = {{ gps_points_json|safe }};
+  if (window.SmartTMSMaps) {
+    window.SmartTMSMaps.initRouteMap('websitePublicTrackMap', pts, {
+      pickupLat: '{{ booking.pickup_lat|default:"" }}',
+      pickupLng: '{{ booking.pickup_lng|default:"" }}',
+      pickupLabel: '{{ booking.pickup_address|escapejs }}',
+      deliveryLat: '{{ booking.delivery_lat|default:"" }}',
+      deliveryLng: '{{ booking.delivery_lng|default:"" }}',
+      deliveryLabel: '{{ booking.delivery_address|escapejs }}',
+    });
+  }
+});
+</script>
+{% endif %}
+{% endblock %}

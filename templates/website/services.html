@@ -1,0 +1,50 @@
+{% extends 'website/base_public.html' %}
+{% block content %}
+<section class="tms-pub-banner">
+  <div class="container d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3">
+    <div>
+      <span class="tms-section-eyebrow"><i class="bi bi-layers"></i>Transport Solutions</span>
+      <h1 class="fw-bold display-6 mb-2">Our Logistics &amp; Transportation Services</h1>
+      <p class="text-muted mb-0" style="max-width: 680px;">Select the transportation model tailored to your freight volume, route corridor, and scheduling needs.</p>
+    </div>
+    <a href="{% url 'website:request_quote' %}" class="btn btn-primary text-nowrap"><i class="bi bi-file-earmark-plus me-1"></i>Request Custom Quote</a>
+  </div>
+</section>
+
+<section class="tms-pub-section">
+  <div class="container">
+    <div class="row g-4">
+      {% for svc in services %}
+      <div class="col-md-6 col-lg-4">
+        <div class="tms-feature-card d-flex flex-column">
+          {% if svc.image %}
+            <img src="{{ svc.image.url }}" alt="{{ svc.title }}" class="rounded-3 mb-3 w-100" style="height: 170px; object-fit: cover;">
+          {% endif %}
+          <div class="d-flex align-items-center gap-3 mb-3">
+            <div class="tms-icon-pill flex-shrink-0"><i class="bi {{ svc.icon_class }}"></i></div>
+            <div>
+              <h5 class="fw-bold mb-0">{{ svc.title }}</h5>
+              <span class="small text-muted">{{ svc.get_vehicle_type_hint_display }} Class</span>
+            </div>
+          </div>
+          <p class="small text-muted mb-3">{{ svc.short_description }}</p>
+          {% if svc.highlight_lines %}
+          <ul class="list-unstyled small text-muted mb-4 flex-grow-1 d-flex flex-column gap-1">
+            {% for item in svc.highlight_lines|slice:":4" %}
+            <li><i class="bi bi-check2 text-primary me-1"></i>{{ item }}</li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          <div class="d-flex gap-2 mt-auto pt-2 border-top">
+            <a href="{% url 'website:service_detail' svc.slug %}" class="btn btn-outline-secondary btn-sm flex-fill">View Details</a>
+            <a href="{% url 'website:request_quote' %}?service={{ svc.title|urlencode }}&vehicle_type={{ svc.vehicle_type_hint }}" class="btn btn-primary btn-sm flex-fill">Request a Quote</a>
+          </div>
+        </div>
+      </div>
+      {% empty %}
+      <div class="col-12">{% include 'partials/empty_state.html' with title="No active services configured yet" %}</div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}

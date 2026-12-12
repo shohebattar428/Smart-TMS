@@ -52,9 +52,29 @@
       <a class="nav-link {% if request.resolver_match.app_name == 'customers' and request.resolver_match.url_name == 'list' %}active{% endif %}" href="{% url 'customers:list' %}">
         <i class="bi bi-people"></i> Customers
       </a>
-      <a class="nav-link {% if request.resolver_match.url_name == 'feedbacks' %}active{% endif %}" href="{% url 'customers:feedbacks' %}">
+      <a class="nav-link {% if request.resolver_match.app_name == 'customers' and request.resolver_match.url_name == 'feedbacks' %}active{% endif %}" href="{% url 'customers:feedbacks' %}">
         <i class="bi bi-chat-left-dots"></i> Customer Feedback
       </a>
+      {% if user.effective_role in 'super_admin,admin,transport_manager' %}
+      <div class="tms-nav-section">Website &amp; Leads</div>
+      <a class="nav-link {% if request.resolver_match.app_name == 'website' and request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}" href="{% url 'website:admin_dashboard' %}">
+        <i class="bi bi-globe"></i> Website Overview
+      </a>
+      <a class="nav-link {% if request.resolver_match.url_name == 'admin_quote_list' or request.resolver_match.url_name == 'admin_quote_detail' %}active{% endif %}" href="{% url 'website:admin_quote_list' %}">
+        <i class="bi bi-file-earmark-plus"></i> Quote Requests
+      </a>
+      <a class="nav-link {% if request.resolver_match.url_name == 'admin_inquiry_list' or request.resolver_match.url_name == 'admin_inquiry_detail' %}active{% endif %}" href="{% url 'website:admin_inquiry_list' %}">
+        <i class="bi bi-envelope-paper"></i> Contact Inquiries
+      </a>
+      {% if user.effective_role in 'super_admin,admin' %}
+      <a class="nav-link {% if request.resolver_match.url_name == 'admin_content_hub' %}active{% endif %}" href="{% url 'website:admin_content_hub' %}">
+        <i class="bi bi-pencil-square"></i> Website CMS
+      </a>
+      <a class="nav-link {% if request.resolver_match.url_name == 'admin_settings' %}active{% endif %}" href="{% url 'website:admin_settings' %}">
+        <i class="bi bi-gear"></i> Website Settings
+      </a>
+      {% endif %}
+      {% endif %}
 
       <div class="tms-nav-section">Operations</div>
       <a class="nav-link {% if request.resolver_match.app_name == 'bookings' %}active{% endif %}" href="{% url 'bookings:list' %}">
@@ -156,12 +176,17 @@
     <a class="nav-link {% if request.resolver_match.app_name == 'assistant' %}active{% endif %}" href="{% url 'assistant:chat' %}">
       <i class="bi bi-robot"></i> AI Business Assistant
     </a>
-    <a class="nav-link {% if request.resolver_match.app_name == 'notifications' %}active{% endif %}" href="{% url 'notifications:list' %}">
+    <a class="nav-link {% if request.resolver_match.app_name == 'notifications' and request.resolver_match.url_name != 'admin_monitor' %}active{% endif %}" href="{% url 'notifications:list' %}">
       <i class="bi bi-bell"></i> Notifications
       {% if unread_notifications_count %}
         <span class="badge bg-danger ms-auto">{{ unread_notifications_count }}</span>
       {% endif %}
     </a>
+    {% if user.effective_role in 'super_admin,admin' %}
+    <a class="nav-link {% if request.resolver_match.url_name == 'admin_monitor' %}active{% endif %}" href="{% url 'notifications:admin_monitor' %}">
+      <i class="bi bi-activity"></i> Delivery Monitor
+    </a>
+    {% endif %}
     <a class="nav-link {% if request.resolver_match.url_name == 'profile' %}active{% endif %}" href="{% url 'accounts:profile' %}">
       <i class="bi bi-person-circle"></i> Profile
     </a>

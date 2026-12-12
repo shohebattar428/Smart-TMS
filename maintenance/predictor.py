@@ -231,6 +231,7 @@ def evaluate_and_notify_vehicle(vehicle):
             link='/maintenance/predictions/',
             roles=(User.Role.ADMIN, User.Role.TRANSPORT_MANAGER),
             unique_key_prefix=uk,
+            send_email=(alert['level'] in ('overdue', 'due_today')),
         )
         created_count += len(created)
     return created_count

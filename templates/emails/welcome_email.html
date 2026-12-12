@@ -1,0 +1,10 @@
+{% extends 'emails/base_email.html' %}
+{% block email_body %}
+  <h2 style="margin:0 0 10px 0;font-size:20px;color:#0f172a;">Welcome to Smart-TMS</h2>
+  <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#334155;">
+    Hello <strong>{{ recipient_name }}</strong>, your <strong>{{ role_label }}</strong> account has been created{% if organization_name %} under {{ organization_name }}{% endif %}.
+  </p>
+  <p style="margin:0;font-size:13px;line-height:1.6;color:#475569;">
+    You can now sign in with your username (<strong>{{ username }}</strong>) to manage transport operations, track deliveries, view invoices, and configure your notification preferences.
+  </p>
+{% endblock %}

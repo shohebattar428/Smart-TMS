@@ -1,7 +1,7 @@
 
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from .models import User
+from .models import ActivityLog, OTPVerification, RolePermissionSetting, User
 
 
 @admin.register(User)
@@ -34,3 +34,8 @@ class CustomUserAdmin(UserAdmin):
             'fields': ('role', 'phone', 'profile_image'),
         }),
     )
+
+
+admin.site.register(ActivityLog)
+admin.site.register(RolePermissionSetting)
+admin.site.register(OTPVerification)

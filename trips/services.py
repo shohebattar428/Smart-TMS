@@ -102,6 +102,7 @@ def create_trip_atomic(*, booking, vehicle, driver, starting_location, destinati
                 category=Notification.Category.TRIP,
                 link=f'/driver-portal/trips/{trip.pk}/',
                 organization=trip.organization,
+                send_email=True,
             )
         if start_immediately and booking.customer.user:
             notify_user(
@@ -111,6 +112,7 @@ def create_trip_atomic(*, booking, vehicle, driver, starting_location, destinati
                 category=Notification.Category.TRIP,
                 link=f'/customer-portal/bookings/{booking.pk}/',
                 organization=trip.organization,
+                send_email=True,
             )
         return trip
 
@@ -162,6 +164,15 @@ def start_trip_atomic(trip, starting_km=None, user=None, request=None):
                 category=Notification.Category.TRIP,
                 link=f'/customer-portal/bookings/{booking.pk}/',
                 organization=trip.organization,
+                send_email=True,
+                email_context={
+                    'details': [
+                        ('Trip ID', trip.trip_id),
+                        ('Booking ID', booking.booking_id),
+                        ('Origin', trip.starting_location),
+                        ('Destination', trip.destination),
+                    ],
+                },
             )
         return trip
 
@@ -244,6 +255,16 @@ def complete_trip_atomic(trip, *, ending_km, unloading_details='', delivery_proo
                 category=Notification.Category.TRIP,
                 link=f'/customer-portal/bookings/{booking.pk}/',
                 organization=trip.organization,
+                send_email=True,
+                email_context={
+                    'details': [
+                        ('Booking ID', booking.booking_id),
+                        ('Trip ID', trip.trip_id),
+                        ('Destination', trip.destination),
+                        ('Distance Covered', f'{trip.total_distance} km'),
+                        ('Delivery Proof', 'Available in Customer Portal' if trip.delivery_proof else 'Confirmed'),
+                    ],
+                },
             )
         return trip
 

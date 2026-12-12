@@ -1,0 +1,121 @@
+{% extends 'website/base_public.html' %}
+{% load static %}
+{% block extra_css %}
+{% if site.contact_lat and site.contact_lng %}
+<link href="{% static 'vendor/leaflet/leaflet.css' %}" rel="stylesheet">
+{% endif %}
+{% endblock %}
+{% block content %}
+<section class="tms-pub-banner">
+  <div class="container">
+    <span class="tms-section-eyebrow"><i class="bi bi-envelope-paper"></i>Get in Touch</span>
+    <h1 class="fw-bold display-6 mb-2">Contact {{ site.company_name }}</h1>
+    <p class="text-muted mb-0" style="max-width: 680px;">Send operational inquiries, billing questions, or enterprise logistics requests directly to our team.</p>
+  </div>
+</section>
+
+<section class="tms-pub-section">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-7">
+        {% if created_inquiry %}
+        <div class="alert alert-success border p-4 mb-4">
+          <h5 class="fw-bold mb-1"><i class="bi bi-check-circle-fill me-2"></i>Inquiry Logged: <span class="font-mono">{{ created_inquiry.inquiry_reference }}</span></h5>
+          <p class="small mb-0">Thank you, {{ created_inquiry.name }}. Your message regarding "{{ created_inquiry.subject }}" has been received by our team.</p>
+        </div>
+        {% endif %}
+
+        <div class="tms-feature-card">
+          <h4 class="fw-bold mb-3">Send a Message</h4>
+          <form method="post" data-loading="true" novalidate>
+            {% csrf_token %}
+            <div class="tms-hp-field" aria-hidden="true">
+              <label>Leave blank <input type="text" name="website_url" tabindex="-1" autocomplete="off"></label>
+            </div>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label for="id_c_name" class="form-label small fw-semibold">Your Name *</label>
+                <input type="text" id="id_c_name" name="name" value="{{ form_data.name }}" class="form-control" required maxlength="150">
+              </div>
+              <div class="col-md-6">
+                <label for="id_c_email" class="form-label small fw-semibold">Email Address *</label>
+                <input type="email" id="id_c_email" name="email" value="{{ form_data.email }}" class="form-control" required>
+              </div>
+              <div class="col-md-6">
+                <label for="id_c_phone" class="form-label small fw-semibold">Phone Number *</label>
+                <input type="tel" id="id_c_phone" name="phone" value="{{ form_data.phone }}" class="form-control" required maxlength="25">
+              </div>
+              <div class="col-md-6">
+                <label for="id_c_subject" class="form-label small fw-semibold">Subject *</label>
+                <input type="text" id="id_c_subject" name="subject" value="{{ form_data.subject }}" class="form-control" required maxlength="200">
+              </div>
+              <div class="col-12">
+                <label for="id_c_message" class="form-label small fw-semibold">Message *</label>
+                <textarea id="id_c_message" name="message" rows="5" class="form-control" required>{{ form_data.message }}</textarea>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg px-4 mt-4 fw-semibold">
+              <i class="bi bi-send me-1"></i>Send Inquiry
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <div class="col-lg-5">
+        <div class="tms-feature-card mb-4">
+          <h5 class="fw-bold mb-3">Business Contact Information</h5>
+          {% if site.contact_email or site.contact_phone or site.business_address or site.business_hours or site.whatsapp_number %}
+            <div class="d-flex flex-column gap-3 small">
+              {% if site.business_address %}
+                <div class="d-flex gap-3"><i class="bi bi-geo-alt-fill text-primary fs-5"></i><div><strong>Office Address</strong><div class="text-muted">{{ site.business_address|linebreaksbr }}</div></div></div>
+              {% endif %}
+              {% if site.contact_email %}
+                <div class="d-flex gap-3"><i class="bi bi-envelope-fill text-primary fs-5"></i><div><strong>Email</strong><div class="text-muted"><a href="mailto:{{ site.contact_email }}">{{ site.contact_email }}</a></div></div></div>
+              {% endif %}
+              {% if site.contact_phone %}
+                <div class="d-flex gap-3"><i class="bi bi-telephone-fill text-primary fs-5"></i><div><strong>Phone</strong><div class="text-muted">{{ site.contact_phone }}</div></div></div>
+              {% endif %}
+              {% if site.business_hours %}
+                <div class="d-flex gap-3"><i class="bi bi-clock-fill text-primary fs-5"></i><div><strong>Operating Hours</strong><div class="text-muted">{{ site.business_hours }}</div></div></div>
+              {% endif %}
+              {% if site.whatsapp_number %}
+                <div>
+                  <a href="https://wa.me/{{ site.whatsapp_number|cut:'+'|cut:' ' }}" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm w-100 fw-semibold">
+                    <i class="bi bi-whatsapp me-1"></i>Message on WhatsApp
+                  </a>
+                </div>
+              {% endif %}
+            </div>
+          {% else %}
+            <p class="small text-muted mb-0">Official contact details can be configured by your administrator inside Website Management &rarr; Website Settings. All online form submissions above are logged directly into the internal operations inbox.</p>
+          {% endif %}
+        </div>
+
+        {% if site.contact_lat and site.contact_lng %}
+        <div class="tms-feature-card">
+          <h6 class="fw-bold mb-2">Office Location</h6>
+          <div id="contactOfficeMap" class="tms-map-container tms-map-container--sm rounded-3 border"></div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block extra_js %}
+{% if site.contact_lat and site.contact_lng %}
+<script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+<script src="{% static 'js/smart_tms_maps.js' %}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  if (window.SmartTMSMaps) {
+    window.SmartTMSMaps.initRouteMap('contactOfficeMap', [], {
+      pickupLat: '{{ site.contact_lat }}',
+      pickupLng: '{{ site.contact_lng }}',
+      pickupLabel: '{{ site.company_name|escapejs }}',
+    });
+  }
+});
+</script>
+{% endif %}
+{% endblock %}

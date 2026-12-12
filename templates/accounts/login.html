@@ -100,6 +100,8 @@
         <hr class="my-4">
         <div class="text-center small text-muted">
           New customer? <a href="{% url 'accounts:register' %}" class="fw-semibold text-decoration-none">Create Customer Account</a>
+          <span class="mx-2">&middot;</span>
+          <a href="{% url 'accounts:verify_email' %}" class="text-decoration-none">Verify Email (OTP)</a>
         </div>
       </div>
     </div>

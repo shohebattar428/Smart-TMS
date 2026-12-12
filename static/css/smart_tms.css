@@ -870,6 +870,15 @@ a:hover {
     linear-gradient(145deg, #eef4fc 0%, #e4edf9 55%, #f6f9fe 100%);
 }
 
+.tms-auth-header {
+  width: 100%;
+  margin-bottom: 1.25rem;
+}
+
+.tms-auth-brand {
+  min-width: 0;
+}
+
 .tms-auth-card {
   border-radius: 1.15rem;
   border: 1px solid var(--tms-border-strong);

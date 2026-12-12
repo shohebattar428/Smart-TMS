@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from accounts.models import ActivityLog, User
-from accounts.permissions import STAFF_ROLES, get_active_organization, role_required, scope_queryset_to_org
+from accounts.permissions import STAFF_ROLES, get_active_organization, requires_email_verification, role_required, scope_queryset_to_org
 from accounts.utils import (
     ALLOWED_DOCUMENT_EXTENSIONS,
     log_activity,
@@ -470,6 +470,10 @@ def customer_bookings_list(request):
 
 @role_required(User.Role.CUSTOMER)
 def customer_booking_create(request):
+    if requires_email_verification(request.user):
+        request.session['pending_verify_email'] = (request.user.email or '').strip().lower()
+        messages.warning(request, 'Please verify your email address via OTP before submitting bookings.')
+        return redirect('accounts:verify_email')
     customer = _get_customer_for_user(request.user)
     if not customer:
         messages.error(request, 'No customer profile linked to your account.')

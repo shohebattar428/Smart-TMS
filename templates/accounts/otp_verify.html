@@ -1,0 +1,162 @@
+{% extends 'base_auth.html' %}
+{% block title %}{{ page_title }} | Smart-TMS{% endblock %}
+{% block content %}
+<div class="card tms-auth-card">
+  <div class="card-body p-4 p-md-5">
+    <div class="text-center mb-4">
+      <div class="d-inline-flex align-items-center justify-content-center tms-brand-emblem mb-3" style="width: 52px; height: 52px; border-radius: 14px;">
+        <i class="bi bi-shield-lock-fill fs-4"></i>
+      </div>
+      <h4 class="fw-bold mb-1" style="letter-spacing: -0.02em;">{{ page_title }}</h4>
+      <p class="text-muted small mb-0">{{ subtitle }}</p>
+      {% if masked_email %}
+        <div class="badge bg-info-subtle text-info-emphasis border border-info-subtle mt-2 px-3 py-2">
+          <i class="bi bi-envelope-check me-1"></i>{{ masked_email }}
+        </div>
+      {% endif %}
+    </div>
+
+    {% if allow_email_edit and not email %}
+    <form method="post" class="mb-3" data-loading="true">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="send">
+      <div class="mb-3">
+        <label class="form-label small fw-semibold">Registered Email Address</label>
+        <input type="email" name="email" class="form-control" required placeholder="you@company.com">
+      </div>
+      <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
+        <i class="bi bi-send me-1"></i>Send 6-Digit Verification OTP
+      </button>
+    </form>
+    {% else %}
+    <form method="post" id="otpVerifyForm" data-loading="true">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="verify">
+      <input type="hidden" name="email" value="{{ email }}">
+      <input type="hidden" name="otp_code" id="otpCombinedInput" value="">
+
+      <div class="mb-3">
+        <label class="form-label small fw-semibold d-flex justify-content-between">
+          <span>6-Digit Verification Code</span>
+          <span class="text-muted fw-normal">Expires in {{ expiry_minutes|default:5 }} min</span>
+        </label>
+        <div class="d-flex justify-content-between gap-2 my-2" id="otpDigitBoxes">
+          {% for i in "123456" %}
+          <input
+            type="text"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            maxlength="1"
+            aria-label="OTP digit {{ i }}"
+            class="form-control text-center fw-bold fs-4 js-otp-digit"
+            style="height: 52px; font-family: monospace;"
+            autocomplete="one-time-code"
+          >
+          {% endfor %}
+        </div>
+        <div class="form-text small text-center">You can type or paste your 6-digit code directly into the boxes.</div>
+      </div>
+
+      <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
+        <i class="bi bi-check2-circle me-1"></i>Verify Code
+      </button>
+    </form>
+
+    <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
+      <span class="small text-muted" id="resendStatusText">
+        {% if cooldown_seconds > 0 %}
+          Resend available in <strong id="resendTimer">{{ cooldown_seconds }}</strong>s
+        {% else %}
+          Didn't receive the code?
+        {% endif %}
+      </span>
+      <form method="post" action="{% url 'accounts:resend_otp' %}" id="resendOtpForm" class="m-0">
+        {% csrf_token %}
+        <input type="hidden" name="purpose" value="{{ purpose }}">
+        <input type="hidden" name="email" value="{{ email }}">
+        <button type="submit" id="resendOtpBtn" class="btn btn-outline-secondary btn-sm" {% if cooldown_seconds > 0 %}disabled{% endif %}>
+          <i class="bi bi-arrow-clockwise me-1"></i>Resend OTP
+        </button>
+      </form>
+    </div>
+    {% endif %}
+
+    <div class="text-center mt-3 small">
+      <a href="{% url 'accounts:login' %}" class="text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Back to Sign In</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+  const boxes = Array.from(document.querySelectorAll('.js-otp-digit'));
+  const combined = document.getElementById('otpCombinedInput');
+  const form = document.getElementById('otpVerifyForm');
+
+  function syncCombined() {
+    if (combined) combined.value = boxes.map(b => b.value.replace(/\D/g, '')).join('');
+  }
+
+  if (boxes.length) {
+    boxes[0].focus();
+    boxes.forEach((box, idx) => {
+      box.addEventListener('input', (e) => {
+        const clean = (e.target.value || '').replace(/\D/g, '');
+        if (clean.length > 1) {
+          clean.slice(0, boxes.length).split('').forEach((ch, j) => {
+            if (boxes[j]) boxes[j].value = ch;
+          });
+          syncCombined();
+          const nextFocus = boxes[Math.min(clean.length, boxes.length - 1)];
+          if (nextFocus) nextFocus.focus();
+          return;
+        }
+        e.target.value = clean;
+        syncCombined();
+        if (clean && boxes[idx + 1]) boxes[idx + 1].focus();
+      });
+
+      box.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && !box.value && boxes[idx - 1]) {
+          boxes[idx - 1].focus();
+        }
+      });
+
+      box.addEventListener('paste', (e) => {
+        const pasted = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '');
+        if (!pasted) return;
+        e.preventDefault();
+        pasted.slice(0, boxes.length).split('').forEach((ch, j) => {
+          if (boxes[j]) boxes[j].value = ch;
+        });
+        syncCombined();
+        const focusIdx = Math.min(pasted.length, boxes.length - 1);
+        if (boxes[focusIdx]) boxes[focusIdx].focus();
+      });
+    });
+
+    form?.addEventListener('submit', syncCombined);
+  }
+
+  let secs = parseInt("{{ cooldown_seconds|default:0 }}", 10) || 0;
+  const btn = document.getElementById('resendOtpBtn');
+  const timerEl = document.getElementById('resendTimer');
+  const statusEl = document.getElementById('resendStatusText');
+
+  if (btn && secs > 0) {
+    const iv = setInterval(() => {
+      secs -= 1;
+      if (secs <= 0) {
+        clearInterval(iv);
+        btn.disabled = false;
+        if (statusEl) statusEl.textContent = "Didn't receive the code?";
+      } else if (timerEl) {
+        timerEl.textContent = secs;
+      }
+    }, 1000);
+  }
+})();
+</script>
+{% endblock %}

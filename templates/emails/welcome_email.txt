@@ -1,0 +1,5 @@
+{% extends 'emails/base_email.txt' %}
+{% block text_body %}Hello {{ recipient_name }},
+
+Welcome to Smart-TMS! Your {{ role_label }} account ({{ username }}) has been created{% if organization_name %} under {{ organization_name }}{% endif %}.
+{% endblock %}

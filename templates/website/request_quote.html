@@ -1,0 +1,152 @@
+{% extends 'website/base_public.html' %}
+{% block content %}
+<section class="tms-pub-banner">
+  <div class="container">
+    <span class="tms-section-eyebrow"><i class="bi bi-file-earmark-text"></i>Transport Quote</span>
+    <h1 class="fw-bold display-6 mb-2">Request a Transportation Quote</h1>
+    <p class="text-muted mb-0" style="max-width: 720px;">Submit route, cargo, weight, and preferred vehicle class. All submissions enter <strong>Pending Review</strong> for dispatch pricing and never confirm automatically without review.</p>
+  </div>
+</section>
+
+<section class="tms-pub-section">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-8">
+        {% if created_quote %}
+        <div class="alert alert-success border p-4 mb-4">
+          <div class="d-flex align-items-start gap-3">
+            <i class="bi bi-check-circle-fill fs-3 text-success"></i>
+            <div>
+              <h5 class="fw-bold mb-1">Quote Request Received: <span class="font-mono">{{ created_quote.quote_reference }}</span></h5>
+              <p class="small mb-2">Status: <span class="badge bg-warning-subtle text-warning-emphasis">{{ created_quote.get_status_display }}</span> &middot; Route: {{ created_quote.pickup_location }} &rarr; {{ created_quote.delivery_location }}</p>
+              <p class="small mb-0 text-muted">A confirmation email was dispatched to <strong>{{ created_quote.email }}</strong> (if mail delivery is active). Our operations team will review and contact you with formal pricing.</p>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+
+        <div class="tms-feature-card">
+          <h4 class="fw-bold mb-1">Shipment &amp; Contact Details</h4>
+          <p class="small text-muted mb-4">Fields marked with * are required.</p>
+
+          <form method="post" data-loading="true" novalidate>
+            {% csrf_token %}
+            <!-- Honeypot spam trap -->
+            <div class="tms-hp-field" aria-hidden="true">
+              <label>Leave blank <input type="text" name="website_url" tabindex="-1" autocomplete="off"></label>
+            </div>
+
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label for="id_customer_name" class="form-label small fw-semibold">Full Name *</label>
+                <input type="text" id="id_customer_name" name="customer_name" value="{{ form_data.customer_name }}" class="form-control" required maxlength="150" placeholder="Enter your full name">
+              </div>
+              <div class="col-md-6">
+                <label for="id_company_name" class="form-label small fw-semibold">Company Name (Optional)</label>
+                <input type="text" id="id_company_name" name="company_name" value="{{ form_data.company_name }}" class="form-control" maxlength="180" placeholder="Company or firm name">
+              </div>
+              <div class="col-md-6">
+                <label for="id_email" class="form-label small fw-semibold">Email Address *</label>
+                <input type="email" id="id_email" name="email" value="{{ form_data.email }}" class="form-control" required placeholder="you@company.com">
+              </div>
+              <div class="col-md-6">
+                <label for="id_phone" class="form-label small fw-semibold">Phone Number *</label>
+                <input type="tel" id="id_phone" name="phone" value="{{ form_data.phone }}" class="form-control" required maxlength="25" placeholder="+91 98XXXXXXXX">
+              </div>
+
+              <div class="col-md-6">
+                <label for="id_pickup_location" class="form-label small fw-semibold">Pickup Location / City *</label>
+                <textarea id="id_pickup_location" name="pickup_location" rows="2" class="form-control" required placeholder="Origin factory, city, or pin code">{{ form_data.pickup_location }}</textarea>
+              </div>
+              <div class="col-md-6">
+                <label for="id_delivery_location" class="form-label small fw-semibold">Delivery Location / City *</label>
+                <textarea id="id_delivery_location" name="delivery_location" rows="2" class="form-control" required placeholder="Destination warehouse or city">{{ form_data.delivery_location }}</textarea>
+              </div>
+
+              <div class="col-md-6">
+                <label for="id_goods_description" class="form-label small fw-semibold">Goods Description *</label>
+                <input type="text" id="id_goods_description" name="goods_description" value="{{ form_data.goods_description }}" class="form-control" required maxlength="255" placeholder="e.g. Palletized Machinery / Packaged FMCG">
+              </div>
+              <div class="col-md-3 col-7">
+                <label for="id_approximate_weight" class="form-label small fw-semibold">Approx. Weight *</label>
+                <input type="number" step="0.01" min="0.01" id="id_approximate_weight" name="approximate_weight" value="{{ form_data.approximate_weight }}" class="form-control" required placeholder="12.50">
+              </div>
+              <div class="col-md-3 col-5">
+                <label for="id_weight_unit" class="form-label small fw-semibold">Unit</label>
+                <select id="id_weight_unit" name="weight_unit" class="form-select">
+                  <option value="Tons" {% if form_data.weight_unit != 'KG' %}selected{% endif %}>Tons</option>
+                  <option value="KG" {% if form_data.weight_unit == 'KG' %}selected{% endif %}>KG</option>
+                </select>
+              </div>
+
+              <div class="col-md-6">
+                <label for="id_vehicle_type" class="form-label small fw-semibold">Vehicle Type Preference *</label>
+                <select id="id_vehicle_type" name="vehicle_type_preference" class="form-select">
+                  {% for val, lbl in vehicle_types %}
+                    <option value="{{ val }}" {% if form_data.vehicle_type_preference == val %}selected{% endif %}>{{ lbl }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label for="id_expected_pickup_date" class="form-label small fw-semibold">Expected Pickup Date *</label>
+                <input type="date" id="id_expected_pickup_date" name="expected_pickup_date" value="{{ form_data.expected_pickup_date }}" class="form-control" required>
+              </div>
+
+              <div class="col-12">
+                <label for="id_additional_requirements" class="form-label small fw-semibold">Additional Requirements (Optional)</label>
+                <textarea id="id_additional_requirements" name="additional_requirements" rows="3" class="form-control" placeholder="Tarpaulin, hydraulic tail-lift, loading window constraints, insurance instructions...">{{ form_data.additional_requirements }}</textarea>
+              </div>
+
+              <div class="col-12">
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" id="id_privacy_consent" name="privacy_consent" {% if form_data.privacy_consent %}checked{% endif %} required>
+                  <label class="form-check-label small" for="id_privacy_consent">
+                    I agree to the <a href="{% url 'website:privacy_policy' %}" target="_blank">Privacy Policy</a> and consent to Smart-TMS processing this quote request. *
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-4 d-flex flex-wrap gap-2">
+              <button type="submit" class="btn btn-primary btn-lg px-4 fw-semibold">
+                <i class="bi bi-send me-1"></i>Submit Quote Request
+              </button>
+              <a href="{% url 'website:fleet' %}" class="btn btn-outline-secondary btn-lg">Check Vehicle Capacities</a>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="tms-feature-card mb-4">
+          <h5 class="fw-bold mb-3"><i class="bi bi-diagram-3 text-primary me-2"></i>How Quote Review Works</h5>
+          <ol class="small text-muted ps-3 d-flex flex-column gap-2 mb-0">
+            <li>Submit route and payload specifications cleanly using this form.</li>
+            <li>You receive a unique quote reference (<code>QT-...</code>) while status stays <strong>Pending Review</strong>.</li>
+            <li>Authorized dispatch managers review vehicle availability and prepare formal rate terms.</li>
+            <li>Once approved, your quote converts cleanly into a confirmed booking without re-entering cargo data.</li>
+          </ol>
+        </div>
+
+        {% if my_quotes %}
+        <div class="tms-feature-card">
+          <h6 class="fw-bold mb-3"><i class="bi bi-clock-history text-info me-2"></i>Your Recent Quote Requests</h6>
+          <div class="d-flex flex-column gap-2">
+            {% for mq in my_quotes %}
+            <div class="p-2 px-3 rounded-3 border small" style="background: var(--tms-surface-subtle);">
+              <div class="d-flex justify-content-between align-items-center">
+                <strong class="font-mono">{{ mq.quote_reference }}</strong>
+                <span class="badge bg-info-subtle text-info-emphasis">{{ mq.get_status_display }}</span>
+              </div>
+              <div class="text-muted text-truncate mt-1">{{ mq.pickup_location }} &rarr; {{ mq.delivery_location }}</div>
+              {% if mq.proposed_price %}<div class="fw-semibold text-primary mt-1">Quoted Rate: Rs.{{ mq.proposed_price }}</div>{% endif %}
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

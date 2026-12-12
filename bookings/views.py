@@ -218,6 +218,15 @@ def booking_create(request):
                         category=Notification.Category.BOOKING,
                         link=f'/customer-portal/bookings/{booking.pk}/',
                         organization=org,
+                        send_email=True,
+                        email_context={
+                            'details': [
+                                ('Booking ID', booking.booking_id),
+                                ('Route', f'{pickup_address} -> {delivery_address}'),
+                                ('Status', booking.get_status_display()),
+                                ('Total Charge', f'Rs.{booking.total_charges}'),
+                            ],
+                        },
                     )
             messages.success(request, f'Booking "{booking.booking_id}" created successfully.')
             return redirect('bookings:detail', pk=booking.pk)
@@ -368,6 +377,14 @@ def booking_confirm(request, pk):
             category=Notification.Category.BOOKING,
             link=f'/customer-portal/bookings/{booking.pk}/',
             organization=booking.organization,
+            send_email=True,
+            email_context={
+                'details': [
+                    ('Booking ID', booking.booking_id),
+                    ('Status', booking.get_status_display()),
+                    ('Route', f'{booking.pickup_address} -> {booking.delivery_address}'),
+                ],
+            },
         )
     messages.success(request, f'Booking "{booking.booking_id}" confirmed.')
     return redirect('bookings:detail', pk=booking.pk)
@@ -418,6 +435,7 @@ def booking_assign(request, pk):
             category=Notification.Category.BOOKING,
             link='/driver-portal/',
             organization=booking.organization,
+            send_email=True,
         )
     if booking.customer.user:
         notify_user(
@@ -427,6 +445,7 @@ def booking_assign(request, pk):
             category=Notification.Category.BOOKING,
             link=f'/customer-portal/bookings/{booking.pk}/',
             organization=booking.organization,
+            send_email=True,
         )
     messages.success(request, f'Vehicle {vehicle.registration_number} and driver {driver.full_name} assigned.')
     return redirect('bookings:detail', pk=booking.pk)
@@ -444,6 +463,16 @@ def booking_cancel(request, pk):
     booking.cancellation_reason = request.POST.get('cancellation_reason', '').strip()
     booking.save()
     log_activity(request, ActivityLog.Action.STATUS_CHANGE, 'bookings', f'Cancelled booking {booking.booking_id}', obj=booking)
+    if booking.customer.user:
+        notify_user(
+            booking.customer.user,
+            f'Booking Cancelled: {booking.booking_id}',
+            f'Your booking {booking.booking_id} was cancelled.' + (f' Reason: {booking.cancellation_reason}' if booking.cancellation_reason else ''),
+            category=Notification.Category.BOOKING,
+            link=f'/customer-portal/bookings/{booking.pk}/',
+            organization=booking.organization,
+            send_email=True,
+        )
     messages.warning(request, f'Booking "{booking.booking_id}" has been cancelled.')
     return redirect('bookings:detail', pk=booking.pk)
 

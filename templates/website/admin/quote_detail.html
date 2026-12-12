@@ -1,0 +1,122 @@
+{% extends 'base.html' %}
+{% block title %}Quote {{ quote.quote_reference }}{% endblock %}
+{% block content %}
+<div class="tms-page-header">
+  <div>
+    <h4 class="tms-page-title"><i class="bi bi-file-earmark-text text-primary"></i>Quote Request <span class="font-mono">{{ quote.quote_reference }}</span></h4>
+    <span class="badge bg-info-subtle text-info-emphasis">{{ quote.get_status_display }}</span>
+    {% if quote.converted_booking %}
+      <a href="{% url 'bookings:detail' quote.converted_booking.pk %}" class="badge bg-success-subtle text-success text-decoration-none ms-1">
+        Booking: {{ quote.converted_booking.booking_id }}
+      </a>
+    {% endif %}
+  </div>
+  <a href="{% url 'website:admin_quote_list' %}" class="btn btn-outline-secondary btn-sm">Back to Quotes</a>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card mb-4">
+      <div class="card-header fw-semibold">Submitted Request Details</div>
+      <div class="card-body small d-flex flex-column gap-2">
+        <div><strong>Customer Name:</strong> {{ quote.customer_name }}</div>
+        {% if quote.company_name %}<div><strong>Company:</strong> {{ quote.company_name }}</div>{% endif %}
+        <div><strong>Email:</strong> {{ quote.email }}</div>
+        <div><strong>Phone:</strong> {{ quote.phone }}</div>
+        <div><strong>Pickup Location:</strong> {{ quote.pickup_location }}</div>
+        <div><strong>Delivery Location:</strong> {{ quote.delivery_location }}</div>
+        <div><strong>Goods:</strong> {{ quote.goods_description }} ({{ quote.approximate_weight }} {{ quote.weight_unit }})</div>
+        <div><strong>Vehicle Class Preference:</strong> {{ quote.get_vehicle_type_preference_display }}</div>
+        <div><strong>Expected Pickup Date:</strong> {{ quote.expected_pickup_date }}</div>
+        {% if quote.additional_requirements %}<div><strong>Additional Notes:</strong> {{ quote.additional_requirements }}</div>{% endif %}
+        <div class="text-muted">Submitted: {{ quote.created_at|date:"Y-m-d H:i" }}</div>
+      </div>
+    </div>
+
+    <!-- Conversion Card -->
+    <div class="card border-primary">
+      <div class="card-header fw-semibold text-primary"><i class="bi bi-arrow-right-square me-1"></i>Convert to Official Booking</div>
+      <div class="card-body">
+        {% if quote.converted_booking %}
+          <div class="alert alert-success small mb-0">
+            This quote has already been converted to booking <strong><a href="{% url 'bookings:detail' quote.converted_booking.pk %}">{{ quote.converted_booking.booking_id }}</a></strong>. Duplicate conversion is blocked.
+          </div>
+        {% elif quote.status == 'approved' or quote.status == 'quoted' %}
+          <form method="post" onsubmit="return confirm('Convert quote {{ quote.quote_reference }} into an active confirmed Booking?');" data-loading="true">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="convert_booking">
+            <div class="row g-2 mb-3">
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Confirmed Transport Charges (Rs.)</label>
+                <input type="number" step="0.01" min="0" name="transport_charges" value="{{ quote.proposed_price|default:'0.00' }}" class="form-control form-control-sm" required>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Assign Branch</label>
+                <select name="branch_id" class="form-select form-select-sm">
+                  <option value="">Default / Head Office</option>
+                  {% for b in branches %}<option value="{{ b.pk }}" {% if quote.branch_id == b.pk %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+                </select>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-success btn-sm w-100 fw-semibold">
+              <i class="bi bi-check2-circle me-1"></i>Convert Approved Quote to Booking
+            </button>
+          </form>
+        {% else %}
+          <p class="small text-muted mb-0">Prepare a quote rate and set status to <strong>Quote Prepared</strong> or <strong>Approved</strong> on the right before converting to a booking.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card">
+      <div class="card-header fw-semibold">Review, Assign &amp; Prepare Quote</div>
+      <div class="card-body">
+        {% if quote.status == 'converted' %}
+          <div class="alert alert-info small mb-0">Quote is locked because Booking {{ quote.converted_booking.booking_id }} has already been generated.</div>
+        {% else %}
+          <form method="post" data-loading="true">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_quote">
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Quote Status</label>
+                <select name="status" class="form-select">
+                  {% for val, lbl in status_choices %}<option value="{{ val }}" {% if quote.status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Assign to Staff</label>
+                <select name="assigned_to" class="form-select">
+                  <option value="">Unassigned</option>
+                  {% for su in staff_users %}<option value="{{ su.pk }}" {% if quote.assigned_to_id == su.pk %}selected{% endif %}>{{ su.get_full_name|default:su.username }} ({{ su.get_effective_role_display }})</option>{% endfor %}
+                </select>
+              </div>
+              <div class="col-12">
+                <label class="form-label small fw-semibold">Proposed Freight Price (Rs.)</label>
+                <input type="number" step="0.01" min="0" name="proposed_price" value="{{ quote.proposed_price|default:'' }}" class="form-control" placeholder="e.g. 24500.00">
+              </div>
+              <div class="col-12">
+                <label class="form-label small fw-semibold">Quote Terms / Customer Notes</label>
+                <textarea name="quote_notes" rows="3" class="form-control" placeholder="Vehicle inclusion, detention clause, transit estimate...">{{ quote.quote_notes }}</textarea>
+              </div>
+              <div class="col-12">
+                <label class="form-label small fw-semibold">Internal Staff Notes (Never visible publicly)</label>
+                <textarea name="internal_notes" rows="3" class="form-control" placeholder="Internal margin or route commentary...">{{ quote.internal_notes }}</textarea>
+              </div>
+              <div class="col-12">
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" id="notifyCustChk" name="notify_customer">
+                  <label class="form-check-label small" for="notifyCustChk">Email updated quote status &amp; proposed price to customer ({{ quote.email }})</label>
+                </div>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary mt-3 px-4">Save Quote Review</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -20,6 +20,7 @@ from accounts.permissions import (
     get_active_organization,
     get_org_object_or_404,
     get_target_organization_for_create,
+    requires_email_verification,
     role_required,
     scope_queryset_to_org,
 )
@@ -191,6 +192,15 @@ def invoice_create(request):
                         category=Notification.Category.PAYMENT,
                         link=f'/customer-portal/invoices/{inv.pk}/',
                         organization=org,
+                        send_email=True,
+                        email_context={
+                            'details': [
+                                ('Invoice Number', inv.invoice_number),
+                                ('Total Amount', f'Rs.{inv.total_amount}'),
+                                ('Pending Balance', f'Rs.{inv.pending_amount}'),
+                                ('Due Date', str(inv.due_date or 'On Receipt')),
+                            ],
+                        },
                     )
             messages.success(request, f'Invoice "{inv.invoice_number}" (LR: {inv.lr_number}) generated.')
             return redirect('finance:invoice_detail', pk=inv.pk)
@@ -444,6 +454,15 @@ def payment_create(request):
                             category=Notification.Category.PAYMENT,
                             link=f'/customer-portal/payments/',
                             organization=customer.organization,
+                            send_email=True,
+                            email_context={
+                                'details': [
+                                    ('Receipt Number', payment.receipt_number),
+                                    ('Amount Paid', f'Rs.{payment.amount}'),
+                                    ('Method', payment.get_payment_method_display()),
+                                    ('Date', str(payment.payment_date)),
+                                ],
+                            },
                         )
                     messages.success(request, f'Customer payment "{payment.receipt_number}" recorded.')
                     return redirect('finance:payment_receipt', pk=payment.pk)
@@ -943,6 +962,8 @@ def payment_reminders_view(request):
 @require_POST
 def razorpay_create_order(request):
     """Create a Razorpay Order strictly on the backend for the logged-in customer's invoice or booking."""
+    if requires_email_verification(request.user):
+        return JsonResponse({'error': 'Please verify your email address via OTP before making online payments.'}, status=403)
     customer = Customer.objects.filter(user=request.user).select_related('organization', 'branch').first()
     if not customer:
         return JsonResponse({'error': 'No customer profile is linked to your account.'}, status=403)

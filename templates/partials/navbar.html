@@ -55,11 +55,17 @@
       <div class="dropdown-menu dropdown-menu-end p-0" style="width: 310px; max-width: calc(100vw - 1.5rem); max-height: 380px; overflow-y: auto;">
         <div class="p-2 px-3 border-bottom d-flex justify-content-between align-items-center">
           <strong class="small">Notifications</strong>
-          <a href="{% url 'notifications:list' %}" class="small text-decoration-none">View all</a>
+          <div class="d-flex gap-2">
+            <a href="{% url 'notifications:preferences' %}" class="small text-decoration-none text-muted" title="Notification Preferences"><i class="bi bi-sliders2"></i></a>
+            <a href="{% url 'notifications:list' %}" class="small text-decoration-none">View all</a>
+          </div>
         </div>
         {% for n in recent_notifications %}
           <a href="{% url 'notifications:mark_read' n.pk %}?follow=1" class="dropdown-item py-2 border-bottom {% if not n.is_read %}bg-primary-subtle{% endif %}" style="white-space: normal; width: 100%; margin: 0; border-radius: 0;">
-            <div class="small fw-semibold">{{ n.title }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <div class="small fw-semibold">{{ n.title }}</div>
+              <span class="text-muted text-nowrap" style="font-size: 0.7rem;">{{ n.created_at|timesince }} ago</span>
+            </div>
             <div class="text-muted" style="font-size: 0.78rem;">{{ n.message|truncatechars:75 }}</div>
           </a>
         {% empty %}

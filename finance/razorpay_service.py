@@ -254,6 +254,15 @@ def finalize_captured_transaction(
                 category=Notification.Category.PAYMENT,
                 link=f'/customer-portal/payments/{payment.pk}/receipt/',
                 organization=tx.organization,
+                send_email=True,
+                email_context={
+                    'details': [
+                        ('Receipt Number', payment.receipt_number),
+                        ('Amount Paid', f'Rs.{tx.amount}'),
+                        ('Order ID', tx.razorpay_order_id),
+                        ('Target', target_name),
+                    ],
+                },
             )
         notify_org_staff(
             tx.organization,
@@ -344,6 +353,17 @@ def record_failed_razorpay_payment(
         tx.failure_code = (failure_code or 'GATEWAY_FAILED')[:100]
         tx.failure_reason = failure_reason or 'Payment was not completed at Razorpay.'
         tx.save()
+        if tx.customer.user:
+            notify_user(
+                tx.customer.user,
+                'Online Payment Failed',
+                f'Your Razorpay payment attempt of Rs.{tx.amount} did not complete ({tx.failure_reason}). You may retry safely from your portal.',
+                category=Notification.Category.PAYMENT,
+                link='/customer-portal/payments/',
+                organization=tx.organization,
+                unique_key=f'rzpfail:{tx.pk}:{tx.failure_code}',
+                send_email=True,
+            )
         return tx
 
 

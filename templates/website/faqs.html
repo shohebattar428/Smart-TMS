@@ -1,0 +1,50 @@
+{% extends 'website/base_public.html' %}
+{% block content %}
+<section class="tms-pub-banner">
+  <div class="container">
+    <span class="tms-section-eyebrow"><i class="bi bi-question-circle"></i>Help &amp; Guidance</span>
+    <h1 class="fw-bold display-6 mb-2">Frequently Asked Questions</h1>
+    <p class="text-muted mb-0" style="max-width: 680px;">Search operational policies on quotes, shipment tracking, invoicing, and fleet capabilities.</p>
+  </div>
+</section>
+
+<section class="tms-pub-section">
+  <div class="container">
+    <form method="get" class="row g-2 mb-4">
+      <div class="col-md-6">
+        <input type="text" name="q" value="{{ search_query }}" class="form-control" placeholder="Search questions or keywords..." aria-label="Search FAQs">
+      </div>
+      <div class="col-md-4">
+        <select name="category" class="form-select" aria-label="Filter FAQ category">
+          <option value="">All Topics</option>
+          {% for val, lbl in categories %}
+            <option value="{{ val }}" {% if selected_category == val %}selected{% endif %}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary flex-fill">Search</button>
+        <a href="{% url 'website:faqs' %}" class="btn btn-outline-secondary">Reset</a>
+      </div>
+    </form>
+
+    <div class="accordion" id="publicFaqAccordion">
+      {% for f in faqs %}
+      <div class="accordion-item bg-transparent border mb-3 rounded-3 overflow-hidden">
+        <h2 class="accordion-header">
+          <button class="accordion-button {% if not forloop.first %}collapsed{% endif %} bg-transparent fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqPub{{ f.pk }}">
+            <span class="badge bg-info-subtle text-info-emphasis me-2">{{ f.get_category_display }}</span>
+            {{ f.question }}
+          </button>
+        </h2>
+        <div id="faqPub{{ f.pk }}" class="accordion-collapse collapse {% if forloop.first %}show{% endif %}" data-bs-parent="#publicFaqAccordion">
+          <div class="accordion-body text-muted pt-0" style="line-height: 1.7;">{{ f.answer|linebreaksbr }}</div>
+        </div>
+      </div>
+      {% empty %}
+        {% include 'partials/empty_state.html' with title="No matching FAQs found" %}
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}

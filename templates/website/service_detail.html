@@ -1,0 +1,81 @@
+{% extends 'website/base_public.html' %}
+{% block content %}
+<section class="tms-pub-banner">
+  <div class="container">
+    <nav aria-label="breadcrumb" class="mb-2">
+      <ol class="breadcrumb small mb-0">
+        <li class="breadcrumb-item"><a href="{% url 'website:home' %}">Home</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'website:services' %}">Services</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ service.title }}</li>
+      </ol>
+    </nav>
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+      <div class="d-flex align-items-center gap-3">
+        <div class="tms-icon-pill flex-shrink-0"><i class="bi {{ service.icon_class }}"></i></div>
+        <div>
+          <h1 class="fw-bold mb-1">{{ service.title }}</h1>
+          <span class="badge bg-info-subtle text-info-emphasis">Recommended Vehicle Class: {{ service.get_vehicle_type_hint_display }}</span>
+        </div>
+      </div>
+      <a href="{% url 'website:request_quote' %}?service={{ service.title|urlencode }}&vehicle_type={{ service.vehicle_type_hint }}" class="btn btn-primary btn-lg text-nowrap">
+        <i class="bi bi-file-earmark-plus me-1"></i>Request Quote for This Service
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="tms-pub-section">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-8">
+        <div class="tms-feature-card">
+          {% if service.image %}
+            <img src="{{ service.image.url }}" alt="{{ service.title }}" class="rounded-3 mb-4 w-100" style="max-height: 360px; object-fit: cover;">
+          {% endif %}
+          <h4 class="fw-bold mb-3">Service Overview</h4>
+          <p class="text-muted mb-3" style="line-height: 1.75;">{{ service.short_description }}</p>
+          {% if service.full_description %}
+            <div class="text-muted mb-4" style="line-height: 1.75;">{{ service.full_description|linebreaksbr }}</div>
+          {% endif %}
+
+          {% if service.highlight_lines %}
+            <h5 class="fw-bold mb-3">Included Operational Features</h5>
+            <div class="row g-2">
+              {% for line in service.highlight_lines %}
+              <div class="col-md-6">
+                <div class="p-3 rounded-3 border small d-flex align-items-start gap-2" style="background: var(--tms-surface-subtle);">
+                  <i class="bi bi-check-circle-fill text-primary mt-1"></i><span>{{ line }}</span>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="tms-feature-card mb-4">
+          <h5 class="fw-bold mb-2">Need a Tailored Rate?</h5>
+          <p class="small text-muted mb-3">Submit pickup/drop locations, cargo weight, and target dates for dispatch review.</p>
+          <a href="{% url 'website:request_quote' %}?service={{ service.title|urlencode }}&vehicle_type={{ service.vehicle_type_hint }}" class="btn btn-primary w-100 mb-2">Request a Quote</a>
+          <a href="{% url 'website:contact' %}" class="btn btn-outline-secondary w-100">Contact Dispatch Team</a>
+        </div>
+
+        {% if other_services %}
+        <div class="tms-feature-card">
+          <h6 class="fw-bold mb-3">Other Services</h6>
+          <div class="list-group list-group-flush">
+            {% for other in other_services %}
+            <a href="{% url 'website:service_detail' other.slug %}" class="list-group-item list-group-item-action bg-transparent px-0 d-flex justify-content-between align-items-center small">
+              <span><i class="bi {{ other.icon_class }} text-primary me-2"></i>{{ other.title }}</span>
+              <i class="bi bi-chevron-right text-muted"></i>
+            </a>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

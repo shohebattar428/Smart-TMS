@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+{% block title %}Inquiry {{ inquiry.inquiry_reference }}{% endblock %}
+{% block content %}
+<div class="tms-page-header">
+  <div>
+    <h4 class="tms-page-title"><i class="bi bi-envelope-paper text-primary"></i>Inquiry <span class="font-mono">{{ inquiry.inquiry_reference }}</span></h4>
+    <span class="badge bg-info-subtle text-info-emphasis">{{ inquiry.get_status_display }}</span>
+  </div>
+  <a href="{% url 'website:admin_inquiry_list' %}" class="btn btn-outline-secondary btn-sm">Back to Inquiries</a>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card mb-4">
+      <div class="card-header fw-semibold">Message Details</div>
+      <div class="card-body small">
+        <div class="mb-2"><strong>From:</strong> {{ inquiry.name }} ({{ inquiry.email }} &middot; {{ inquiry.phone }})</div>
+        <div class="mb-2"><strong>Subject:</strong> {{ inquiry.subject }}</div>
+        <div class="mb-3"><strong>Received:</strong> {{ inquiry.created_at|date:"Y-m-d H:i" }}</div>
+        <div class="p-3 rounded-3 border" style="background: var(--tms-surface-subtle); white-space: pre-line;">{{ inquiry.message }}</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header fw-semibold">Manage Status &amp; Internal Notes</div>
+      <div class="card-body">
+        <form method="post" data-loading="true">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="update_inquiry">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Status</label>
+              <select name="status" class="form-select">
+                {% for val, lbl in status_choices %}<option value="{{ val }}" {% if inquiry.status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Assign To</label>
+              <select name="assigned_to" class="form-select">
+                <option value="">Unassigned</option>
+                {% for su in staff_users %}<option value="{{ su.pk }}" {% if inquiry.assigned_to_id == su.pk %}selected{% endif %}>{{ su.get_full_name|default:su.username }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-semibold">Internal Notes</label>
+              <textarea name="internal_notes" rows="3" class="form-control">{{ inquiry.internal_notes }}</textarea>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary mt-3">Save Inquiry Status</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card mb-4">
+      <div class="card-header fw-semibold"><i class="bi bi-reply me-1 text-primary"></i>Reply to Customer via Email</div>
+      <div class="card-body">
+        <form method="post" data-loading="true">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="reply_email">
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Email Subject</label>
+            <input type="text" name="reply_subject" class="form-control" value="Re: {{ inquiry.subject }} ({{ inquiry.inquiry_reference }})" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Reply Message</label>
+            <textarea name="reply_message" rows="6" class="form-control" required placeholder="Type your response to {{ inquiry.name }}..."></textarea>
+          </div>
+          <button type="submit" class="btn btn-success"><i class="bi bi-send me-1"></i>Send Email Reply &amp; Mark Resolved</button>
+        </form>
+      </div>
+    </div>
+
+    {% if inquiry.replied_at %}
+    <div class="card">
+      <div class="card-header fw-semibold small text-muted">Last Reply Logged ({{ inquiry.replied_at|date:"Y-m-d H:i" }} by {{ inquiry.replied_by.username|default:"Staff" }})</div>
+      <div class="card-body small">
+        <div class="fw-semibold mb-1">{{ inquiry.last_reply_subject }}</div>
+        <div class="text-muted" style="white-space: pre-line;">{{ inquiry.last_reply_message }}</div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

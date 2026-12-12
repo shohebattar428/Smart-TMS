@@ -1,0 +1,55 @@
+{% extends 'website/base_public.html' %}
+{% block content %}
+<section class="tms-pub-banner">
+  <div class="container">
+    <nav aria-label="breadcrumb" class="mb-2">
+      <ol class="breadcrumb small mb-0">
+        <li class="breadcrumb-item"><a href="{% url 'website:home' %}">Home</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'website:blog_list' %}">Insights</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ post.category }}</li>
+      </ol>
+    </nav>
+    <span class="badge bg-info-subtle text-info-emphasis mb-2">{{ post.category }}</span>
+    <h1 class="fw-bold mb-2">{{ post.title }}</h1>
+    <div class="small text-muted">
+      Published {{ post.published_at|date:"F d, Y" }}{% if post.author %} &middot; By {{ post.author.get_full_name|default:post.author.username }}{% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="tms-pub-section">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-8">
+        <article class="tms-feature-card p-4 p-md-5">
+          {% if post.featured_image %}
+            <img src="{{ post.featured_image.url }}" alt="{{ post.title }}" class="rounded-3 mb-4 w-100" style="max-height: 400px; object-fit: cover;">
+          {% endif %}
+          <p class="lead fw-medium mb-4">{{ post.excerpt }}</p>
+          <div style="white-space: pre-line; line-height: 1.8;">{{ post.content }}</div>
+        </article>
+      </div>
+      <div class="col-lg-4">
+        <div class="tms-feature-card mb-4">
+          <h5 class="fw-bold mb-2">Plan Your Next Dispatch</h5>
+          <p class="small text-muted mb-3">Ready to schedule commercial freight? Submit a quote request for fast dispatch review.</p>
+          <a href="{% url 'website:request_quote' %}" class="btn btn-primary w-100">Request a Quote</a>
+        </div>
+        {% if related_posts %}
+        <div class="tms-feature-card">
+          <h6 class="fw-bold mb-3">More Insights</h6>
+          <div class="d-flex flex-column gap-2">
+            {% for rp in related_posts %}
+              <a href="{% url 'website:blog_detail' rp.slug %}" class="text-decoration-none small p-2 rounded border d-block" style="background: var(--tms-surface-subtle);">
+                <div class="fw-semibold text-reset">{{ rp.title }}</div>
+                <div class="text-muted" style="font-size: 0.74rem;">{{ rp.published_at|date:"M d, Y" }}</div>
+              </a>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -48,6 +48,34 @@ A full-featured, role-based Django + MySQL Transport & Logistics Management Syst
    - Supports **Google Gemini** (`google-genai` SDK via `GEMINI_API_KEY`) with automatic **Rule-Based Engine** fallback when no API key is configured
    - Strictly enforces RBAC and organization isolation (never executes arbitrary SQL or mutates records)
 
+9. **Public Commercial Website & Lead Management (`/`)**
+   - Complete responsive website supporting Light & Dark themes across `/`, `/about/`, `/services/`, `/fleet/`, `/why-choose-us/`, `/request-quote/`, `/track/`, `/contact/`, `/faqs/`, `/blog/`, `/privacy-policy/`, `/terms/`, `/login/`, `/register/`, `/sitemap.xml`, and `/robots.txt`
+   - IDOR-safe public shipment tracking (`tracking_token` only for anonymous visitors; never exposes private vehicle reg numbers, driver PII, or internal pricing)
+   - Validated Quote Request (`QT-...`) & Contact Inquiry (`INQ-...`) workflows with honeypot spam defense, rate limiting, duplicate guards, SMTP notifications, and atomic Quote-to-Booking conversion
+   - Integrated internal **Website & Leads** panel (`/website-admin/`, `/website-admin/quotes/`, `/website-admin/inquiries/`, `/website-admin/content/`, `/website-admin/settings/`) protected by RBAC and org/branch isolation
+
+---
+
+## Public Website Routes & Administration
+
+| Route | Purpose |
+| :--- | :--- |
+| `/` | Public Homepage (Hero, Services, Process, Fleet, Testimonials, FAQs) |
+| `/about/`, `/services/`, `/fleet/`, `/why-choose-us/` | Company details, configurable services, public-safe fleet showcase |
+| `/request-quote/`, `/contact/`, `/track/` | Quote requests (`Pending Review`), contact inquiries, token tracking |
+| `/faqs/`, `/blog/`, `/privacy-policy/`, `/terms/` | Searchable FAQs, SEO blog CMS, configurable policies |
+| `/login/`, `/register/`, `/dashboard/` | Customer/staff login, registration, and internal operations dashboard |
+| `/website-admin/` | Website Overview, Quotes (`convert_booking`), Inquiries, CMS & Settings |
+| `/sitemap.xml`, `/robots.txt` | Dynamic XML sitemap and crawler exclusion directives |
+
+To populate default baseline website copy, services, fleet categories, FAQs, and sample articles cleanly:
+
+```powershell
+python manage.py seed_website_content
+```
+
+Configure public contact email, phone, office address, social links, legal policies, and brand images inside **Website & Leads -> Website Settings** (`/website-admin/settings/`) as Admin or Super Admin.
+
 ---
 
 ## Installation & Local Setup

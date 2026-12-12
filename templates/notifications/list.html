@@ -6,8 +6,12 @@
     <h4 class="tms-page-title"><i class="bi bi-bell text-primary"></i>Notifications &amp; Reminders</h4>
     <span class="small text-muted">Unread: <strong class="font-mono">{{ unread_count }}</strong></span>
   </div>
-  <div class="d-flex gap-2">
-    {% if user.effective_role in 'super_admin,admin,transport_manager,accountant' %}
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'notifications:preferences' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-sliders2"></i> Preferences</a>
+    {% if is_admin_user %}
+    <a href="{% url 'notifications:admin_monitor' %}" class="btn btn-outline-info btn-sm"><i class="bi bi-activity"></i> Delivery Monitor</a>
+    {% endif %}
+    {% if is_staff_user %}
     <form method="post" action="{% url 'notifications:sync_reminders' %}">
       {% csrf_token %}
       <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-repeat"></i> Check Expiry & Payment Reminders</button>
@@ -52,6 +56,9 @@
       <div>
         <div>
           <span class="badge bg-primary-subtle text-primary me-1">{{ n.get_category_display }}</span>
+          {% if n.dispatch_status == 'failed' %}
+            <span class="badge bg-danger-subtle text-danger me-1" title="{{ n.error_message }}">Email Failed</span>
+          {% endif %}
           {% if n.link %}
             <a href="{% url 'notifications:mark_read' n.pk %}?follow=1" class="text-decoration-none">{{ n.title }}</a>
           {% else %}
@@ -59,13 +66,23 @@
           {% endif %}
         </div>
         <div class="small text-muted fw-normal mt-1">{{ n.message }}</div>
-        <div class="text-muted fw-normal" style="font-size: 0.76rem;">{{ n.created_at|date:"Y-m-d H:i" }}</div>
+        <div class="text-muted fw-normal" style="font-size: 0.76rem;">
+          {{ n.created_at|timesince }} ago &middot; {{ n.created_at|date:"Y-m-d H:i" }}
+        </div>
       </div>
-      {% if not n.is_read %}
-      <button type="button" class="btn btn-outline-primary btn-sm js-mark-notif-read text-nowrap" data-url="{% url 'notifications:mark_read' n.pk %}">
-        Mark Read
-      </button>
-      {% endif %}
+      <div class="d-flex align-items-center gap-1 flex-shrink-0">
+        {% if not n.is_read %}
+        <button type="button" class="btn btn-outline-primary btn-sm js-mark-notif-read text-nowrap" data-url="{% url 'notifications:mark_read' n.pk %}">
+          Mark Read
+        </button>
+        {% endif %}
+        <form method="post" action="{% url 'notifications:delete' n.pk %}" class="m-0">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline-danger btn-sm" title="Dismiss notification" aria-label="Dismiss notification">
+            <i class="bi bi-trash"></i>
+          </button>
+        </form>
+      </div>
     </div>
     {% empty %}
       <div class="p-4">{% include 'partials/empty_state.html' with title="No notifications" %}</div>

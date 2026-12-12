@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block title %}Website Management Dashboard{% endblock %}
+{% block content %}
+<div class="tms-page-header">
+  <div>
+    <h4 class="tms-page-title"><i class="bi bi-globe text-primary"></i>Website &amp; Lead Management</h4>
+    <p class="text-muted small mb-0">Review quote requests, respond to inquiries, manage public website CMS, and convert leads to bookings.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'website:home' %}" target="_blank" class="btn btn-outline-info btn-sm"><i class="bi bi-box-arrow-up-right"></i> View Public Site</a>
+    {% if user.effective_role in 'super_admin,admin' %}
+      <a href="{% url 'website:admin_content_hub' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil-square"></i> Content CMS</a>
+      <a href="{% url 'website:admin_settings' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-sliders"></i> Site Settings</a>
+    {% endif %}
+  </div>
+</div>
+
+<!-- KPI Row -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-4 col-xl-2"><div class="card p-3 text-center h-100"><div class="small text-muted">Total Quotes</div><div class="fs-3 fw-bold">{{ metrics.total_quotes }}</div></div></div>
+  <div class="col-6 col-md-4 col-xl-2"><div class="card p-3 text-center h-100"><div class="small text-muted">Pending Quotes</div><div class="fs-3 fw-bold text-warning">{{ metrics.pending_quotes }}</div></div></div>
+  <div class="col-6 col-md-4 col-xl-2"><div class="card p-3 text-center h-100"><div class="small text-muted">Approved / Conv.</div><div class="fs-3 fw-bold text-success">{{ metrics.approved_quotes }}</div></div></div>
+  <div class="col-6 col-md-4 col-xl-2"><div class="card p-3 text-center h-100"><div class="small text-muted">Rejected Quotes</div><div class="fs-3 fw-bold text-danger">{{ metrics.rejected_quotes }}</div></div></div>
+  <div class="col-6 col-md-4 col-xl-2"><div class="card p-3 text-center h-100"><div class="small text-muted">Total Inquiries</div><div class="fs-3 fw-bold">{{ metrics.total_inquiries }}</div></div></div>
+  <div class="col-6 col-md-4 col-xl-2"><div class="card p-3 text-center h-100"><div class="small text-muted">Unread Inquiries</div><div class="fs-3 fw-bold text-info">{{ metrics.unread_inquiries }}</div></div></div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-file-earmark-text me-2 text-primary"></i>Recent Quote Requests</span>
+        <a href="{% url 'website:admin_quote_list' %}" class="btn btn-outline-primary btn-sm">All Quotes</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead><tr><th>Ref</th><th>Customer</th><th>Route</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for q in recent_quotes %}
+            <tr>
+              <td class="font-mono small"><a href="{% url 'website:admin_quote_detail' q.pk %}" class="fw-semibold text-decoration-none">{{ q.quote_reference }}</a></td>
+              <td class="small">{{ q.customer_name }}<div class="text-muted" style="font-size:0.74rem;">{{ q.email }}</div></td>
+              <td class="small text-muted">{{ q.pickup_location|truncatechars:18 }} &rarr; {{ q.delivery_location|truncatechars:18 }}</td>
+              <td><span class="badge bg-info-subtle text-info-emphasis">{{ q.get_status_display }}</span></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="p-4">{% include 'partials/empty_state.html' with title="No quote requests yet" %}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-envelope-paper me-2 text-primary"></i>Recent Contact Inquiries</span>
+        <a href="{% url 'website:admin_inquiry_list' %}" class="btn btn-outline-primary btn-sm">All Inquiries</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead><tr><th>Ref</th><th>Sender</th><th>Subject</th><th>Status</th></tr></thead>
+          <tbody>
+            {% for inq in recent_inquiries %}
+            <tr class="{% if not inq.is_read %}fw-semibold{% endif %}">
+              <td class="font-mono small"><a href="{% url 'website:admin_inquiry_detail' inq.pk %}" class="text-decoration-none">{{ inq.inquiry_reference }}</a></td>
+              <td class="small">{{ inq.name }}</td>
+              <td class="small">{{ inq.subject|truncatechars:28 }}</td>
+              <td>
+                {% if not inq.is_read %}<span class="badge bg-danger-subtle text-danger me-1">Unread</span>{% endif %}
+                <span class="badge bg-secondary-subtle text-secondary">{{ inq.get_status_display }}</span>
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="p-4">{% include 'partials/empty_state.html' with title="No contact inquiries yet" %}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -5,7 +5,7 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
-from accounts.models import User
+from accounts.models import ActivityLog, User
 from organizations.models import Organization
 
 
@@ -125,3 +125,23 @@ def can_manage_target_user(actor, target_user):
             return actor.pk == target_user.pk
         return actor.organization_id is not None and actor.organization_id == target_user.organization_id
     return False
+
+
+def requires_email_verification(user):
+    """
+    Self-registered customer accounts must verify their email via OTP before
+    accessing account login, portal booking/payment creation, or 2FA settings.
+    Pre-existing/seeded/admin-created accounts remain unaffected for login while
+    still requiring verified email before enabling email-based 2FA.
+    """
+    if not user or not getattr(user, 'pk', None):
+        return False
+    if user.email_verified:
+        return False
+    if user.role != User.Role.CUSTOMER:
+        return False
+    return user.activity_logs.filter(
+        module='accounts',
+        action=ActivityLog.Action.CREATE,
+        description__startswith='Customer registered account:',
+    ).exists()

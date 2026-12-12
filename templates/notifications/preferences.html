@@ -1,0 +1,122 @@
+{% extends 'base.html' %}
+{% block title %}Notification Preferences{% endblock %}
+{% block content %}
+<div class="tms-page-header">
+  <div>
+    <h4 class="tms-page-title"><i class="bi bi-sliders2 text-primary"></i>Notification Preferences</h4>
+    <p class="text-muted small mb-0">Choose which channels and operational updates you want to receive.</p>
+  </div>
+  <a href="{% url 'notifications:list' %}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Back to Notifications
+  </a>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="alert alert-info small d-flex align-items-start gap-2 mb-3">
+      <i class="bi bi-shield-check fs-5 mt-0"></i>
+      <div>
+        <strong>Mandatory Security Communications:</strong> OTP verification codes, password reset alerts, password change notices, and critical account status updates are always delivered regardless of opt-out settings.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body p-4">
+        <form method="post" data-loading="true">
+          {% csrf_token %}
+
+          <h6 class="fw-bold mb-3"><i class="bi bi-broadcast me-2 text-primary"></i>Delivery Channels</h6>
+          <div class="list-group mb-4">
+            <label class="list-group-item d-flex justify-content-between align-items-center">
+              <div>
+                <div class="fw-semibold">Email Notifications</div>
+                <div class="small text-muted">Receive HTML transaction summaries, invoices, booking updates, and reminders by email.</div>
+              </div>
+              <div class="form-check form-switch m-0">
+                <input class="form-check-input" type="checkbox" name="email_enabled" {% if pref.email_enabled %}checked{% endif %}>
+              </div>
+            </label>
+
+            <label class="list-group-item d-flex justify-content-between align-items-center">
+              <div>
+                <div class="fw-semibold">
+                  SMS Alerts
+                  {% if sms_info.enabled %}
+                    <span class="badge bg-success-subtle text-success ms-1">{{ sms_info.provider }}</span>
+                  {% else %}
+                    <span class="badge bg-secondary-subtle text-secondary ms-1">Gateway Disabled</span>
+                  {% endif %}
+                </div>
+                <div class="small text-muted">Urgent dispatch and payment SMS updates (active when SMS provider is configured by admin).</div>
+              </div>
+              <div class="form-check form-switch m-0">
+                <input class="form-check-input" type="checkbox" name="sms_enabled" {% if pref.sms_enabled %}checked{% endif %}>
+              </div>
+            </label>
+
+            <label class="list-group-item d-flex justify-content-between align-items-center">
+              <div>
+                <div class="fw-semibold">
+                  WhatsApp Updates
+                  {% if wa_info.enabled %}
+                    <span class="badge bg-success-subtle text-success ms-1">{{ wa_info.provider }}</span>
+                  {% else %}
+                    <span class="badge bg-secondary-subtle text-secondary ms-1">Gateway Disabled</span>
+                  {% endif %}
+                </div>
+                <div class="small text-muted">Trip status and delivery confirmation via Official WhatsApp Business API when configured.</div>
+              </div>
+              <div class="form-check form-switch m-0">
+                <input class="form-check-input" type="checkbox" name="whatsapp_enabled" {% if pref.whatsapp_enabled %}checked{% endif %}>
+              </div>
+            </label>
+          </div>
+
+          <h6 class="fw-bold mb-3"><i class="bi bi-funnel me-2 text-primary"></i>Notification Categories</h6>
+          <div class="row g-3 mb-4">
+            <div class="col-md-6">
+              <div class="form-check form-switch border rounded-3 p-3 ps-5">
+                <input class="form-check-input" type="checkbox" id="prefBooking" name="booking_updates" {% if pref.booking_updates %}checked{% endif %}>
+                <label class="form-check-label fw-semibold" for="prefBooking">Booking Updates</label>
+                <div class="small text-muted">Confirmations, assignments, cancellations.</div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="form-check form-switch border rounded-3 p-3 ps-5">
+                <input class="form-check-input" type="checkbox" id="prefTrip" name="trip_updates" {% if pref.trip_updates %}checked{% endif %}>
+                <label class="form-check-label fw-semibold" for="prefTrip">Trip &amp; Delivery Updates</label>
+                <div class="small text-muted">Dispatch, in-transit updates, POD completion.</div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="form-check form-switch border rounded-3 p-3 ps-5">
+                <input class="form-check-input" type="checkbox" id="prefPayment" name="payment_updates" {% if pref.payment_updates %}checked{% endif %}>
+                <label class="form-check-label fw-semibold" for="prefPayment">Invoices &amp; Payments</label>
+                <div class="small text-muted">New invoices, receipts, overdue reminders.</div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="form-check form-switch border rounded-3 p-3 ps-5">
+                <input class="form-check-input" type="checkbox" id="prefMaint" name="maintenance_updates" {% if pref.maintenance_updates %}checked{% endif %}>
+                <label class="form-check-label fw-semibold" for="prefMaint">Maintenance &amp; Expiries</label>
+                <div class="small text-muted">Service predictions, PUC/insurance/licence alerts.</div>
+              </div>
+            </div>
+            <div class="col-12">
+              <div class="form-check form-switch border rounded-3 p-3 ps-5">
+                <input class="form-check-input" type="checkbox" id="prefGen" name="general_announcements" {% if pref.general_announcements %}checked{% endif %}>
+                <label class="form-check-label fw-semibold" for="prefGen">General Announcements &amp; Feedback</label>
+                <div class="small text-muted">Operational advisories and complaint updates.</div>
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary px-4">
+            <i class="bi bi-check2-circle me-1"></i>Save Preferences
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

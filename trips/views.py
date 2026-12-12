@@ -23,6 +23,8 @@ from accounts.permissions import (
 from accounts.utils import log_activity, parse_date_safe, parse_decimal, parse_int, safe_get_by_pk
 from bookings.models import Booking
 from drivers.models import Driver
+from notifications.models import Notification
+from notifications.services import notify_user
 from trips.models import Trip, TripLocationLog, VehicleGPSTracker
 from trips.services import (
     cancel_trip_atomic,
@@ -209,6 +211,16 @@ def trip_update_status(request, pk):
             trip.unloading_details = request.POST.get('unloading_details', '').strip()
         trip.save()
         log_activity(request, ActivityLog.Action.STATUS_CHANGE, 'trips', f'Trip {trip.trip_id} status -> {trip.get_status_display()}', obj=trip)
+        if trip.booking and trip.booking.customer and trip.booking.customer.user:
+            notify_user(
+                trip.booking.customer.user,
+                f'Trip Update: {trip.trip_id} ({trip.get_status_display()})',
+                f'Your shipment for booking {trip.booking.booking_id} is now {trip.get_status_display()}.',
+                category=Notification.Category.TRIP,
+                link=f'/customer-portal/bookings/{trip.booking.pk}/',
+                organization=trip.organization,
+                send_email=True,
+            )
         messages.success(request, f'Trip status updated to {trip.get_status_display()}.')
     else:
         messages.error(request, 'Invalid trip status selected.')
