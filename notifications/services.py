@@ -25,30 +25,54 @@ def get_or_create_preference(user):
     return pref
 
 
+def _mask_email_addr(addr):
+    clean = (addr or '').strip()
+    if '<' in clean and '>' in clean:
+        clean = clean.split('<', 1)[1].split('>', 1)[0].strip()
+    if clean and '@' in clean:
+        local, dom = clean.split('@', 1)
+        return f"{local[:2]}***@{dom}" if len(local) > 2 else f"***@{dom}"
+    if clean:
+        return f"{clean[:2]}***"
+    return ''
+
+
 def is_smtp_configured():
     """Return status dict describing current Django email backend without revealing credentials."""
     backend = getattr(settings, 'EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
+    from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@smart-tms.local')
+    is_brevo_api = backend.endswith('BrevoAPIEmailBackend')
+    if is_brevo_api:
+        brevo_ready = bool(getattr(settings, 'BREVO_API_KEY', ''))
+        return {
+            'backend': backend,
+            'is_console_fallback': False,
+            'is_brevo_api': True,
+            'smtp_ready': brevo_ready,
+            'host': 'api.brevo.com',
+            'port': 443,
+            'use_tls': True,
+            'use_ssl': False,
+            'masked_user': _mask_email_addr(from_email),
+            'from_email': from_email,
+        }
+
     host = getattr(settings, 'EMAIL_HOST', '')
     host_user = getattr(settings, 'EMAIL_HOST_USER', '')
     host_pass = getattr(settings, 'EMAIL_HOST_PASSWORD', '')
     is_console = backend.endswith('console.EmailBackend') or backend.endswith('locmem.EmailBackend') or backend.endswith('dummy.EmailBackend')
     smtp_ready = (not is_console) and bool(host and host_user and host_pass)
-    masked_user = ''
-    if host_user and '@' in host_user:
-        local, dom = host_user.split('@', 1)
-        masked_user = f"{local[:2]}***@{dom}" if len(local) > 2 else f"***@{dom}"
-    elif host_user:
-        masked_user = f"{host_user[:2]}***"
     return {
         'backend': backend,
         'is_console_fallback': is_console,
+        'is_brevo_api': False,
         'smtp_ready': smtp_ready,
         'host': host,
         'port': getattr(settings, 'EMAIL_PORT', 587),
         'use_tls': getattr(settings, 'EMAIL_USE_TLS', True),
         'use_ssl': getattr(settings, 'EMAIL_USE_SSL', False),
-        'masked_user': masked_user,
-        'from_email': getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@smart-tms.local'),
+        'masked_user': _mask_email_addr(host_user),
+        'from_email': from_email,
     }
 
 

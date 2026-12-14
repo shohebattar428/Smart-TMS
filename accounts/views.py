@@ -783,13 +783,21 @@ def system_settings_view(request):
             'fallback': 'Manual/verified UPI, Bank Transfer, Cheque, and Cash payment recording.',
         },
         {
-            'name': 'SMTP Email Service',
+            'name': 'Transactional Email Service',
             'configured': smtp_info['smtp_ready'],
-            'env_var': 'EMAIL_BACKEND, EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD',
+            'env_var': (
+                'EMAIL_BACKEND, BREVO_API_KEY, DEFAULT_FROM_EMAIL'
+                if smtp_info.get('is_brevo_api')
+                else 'EMAIL_BACKEND, EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD (or BREVO_API_KEY)'
+            ),
             'purpose': (
-                f"OTP & transactional emails ({smtp_info['host']}:{smtp_info['port']}, sender {smtp_info['masked_user']})"
-                if smtp_info['smtp_ready']
-                else 'OTP & automated email notifications (currently using local/console fallback backend)'
+                f"OTP & transactional emails via Brevo HTTPS API ({smtp_info['host']}:{smtp_info['port']}, sender {smtp_info['masked_user']})"
+                if smtp_info['smtp_ready'] and smtp_info.get('is_brevo_api')
+                else (
+                    f"OTP & transactional emails ({smtp_info['host']}:{smtp_info['port']}, sender {smtp_info['masked_user']})"
+                    if smtp_info['smtp_ready']
+                    else 'OTP & automated email notifications (currently using local/console fallback backend)'
+                )
             ),
             'fallback': 'Console email backend and in-app notification center.',
         },

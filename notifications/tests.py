@@ -1,6 +1,9 @@
+import io
+import json
 import re
+import urllib.error
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.core import mail
 from django.test import TestCase, override_settings
@@ -12,6 +15,7 @@ from accounts.otp_service import issue_otp, verify_otp
 from customers.models import Customer
 from notifications.models import Notification, NotificationDeliveryLog, NotificationPreference
 from notifications.services import (
+    is_smtp_configured,
     notify_user,
     send_email_reliable,
     send_sms_reliable,
@@ -592,3 +596,120 @@ class OTPAndCommunicationTests(TestCase):
             self.assertNotContains(resp, 'secret_test_smtp_password')
             self.assertNotContains(resp, 'secret_rzp_key')
             self.assertNotContains(resp, code)
+
+
+class BrevoAPIEmailBackendTests(TestCase):
+    def setUp(self):
+        self.super_admin = User.objects.create_superuser(
+            username='sa_brevo', email='sa_brevo@example.com', password='Password@123'
+        )
+
+    @override_settings(
+        EMAIL_BACKEND='notifications.email_backends.BrevoAPIEmailBackend',
+        BREVO_API_KEY='xkeysib-test-secret-do-not-leak',
+        BREVO_API_URL='https://api.brevo.com/v3/smtp/email',
+        DEFAULT_FROM_EMAIL='Smart-TMS <sender@example.com>',
+        EMAIL_TIMEOUT=10,
+    )
+    def test_brevo_backend_dispatches_password_reset_otp_over_https(self):
+        mock_resp = MagicMock()
+        mock_resp.status = 201
+        mock_resp.__enter__.return_value = mock_resp
+        mock_resp.__exit__.return_value = False
+
+        captured = {}
+
+        def _fake_urlopen(req, timeout=None):
+            captured['url'] = req.full_url
+            captured['headers'] = dict(req.header_items())
+            captured['timeout'] = timeout
+            captured['body'] = json.loads(req.data.decode('utf-8'))
+            return mock_resp
+
+        with patch('notifications.email_backends.urllib.request.urlopen', side_effect=_fake_urlopen):
+            resp = self.client.post(reverse('accounts:password_reset'), {'email': 'sa_brevo@example.com'})
+
+        self.assertRedirects(resp, reverse('accounts:password_reset_verify'))
+        self.assertEqual(captured['url'], 'https://api.brevo.com/v3/smtp/email')
+        self.assertEqual(captured['timeout'], 10)
+        self.assertEqual(captured['headers'].get('Api-key'), 'xkeysib-test-secret-do-not-leak')
+        self.assertEqual(captured['body']['sender'], {'email': 'sender@example.com', 'name': 'Smart-TMS'})
+        self.assertEqual(captured['body']['to'], [{'email': 'sa_brevo@example.com'}])
+        self.assertIn('htmlContent', captured['body'])
+        self.assertIn('textContent', captured['body'])
+
+        otp_match = re.search(r'\b(\d{6})\b', captured['body']['textContent'])
+        self.assertIsNotNone(otp_match)
+        otp_code = otp_match.group(1)
+
+        # Complete OTP verification & password reset flow
+        r_verify = self.client.post(reverse('accounts:password_reset_verify'), {'otp_code': otp_code})
+        self.assertRedirects(r_verify, reverse('accounts:password_reset_set_new'))
+        r_set = self.client.post(reverse('accounts:password_reset_set_new'), {
+            'new_password1': 'NewSecurePass!2026',
+            'new_password2': 'NewSecurePass!2026',
+        })
+        self.assertRedirects(r_set, reverse('accounts:login'))
+        self.super_admin.refresh_from_db()
+        self.assertTrue(self.super_admin.check_password('NewSecurePass!2026'))
+
+        # Ensure API key is never exposed in status helpers or UI
+        info = is_smtp_configured()
+        self.assertTrue(info['smtp_ready'])
+        self.assertTrue(info['is_brevo_api'])
+        self.assertEqual(info['port'], 443)
+        self.client.force_login(self.super_admin)
+        for url_name in ('accounts:system_settings', 'notifications:admin_monitor'):
+            page = self.client.get(reverse(url_name))
+            self.assertEqual(page.status_code, 200)
+            self.assertNotContains(page, 'xkeysib-test-secret-do-not-leak')
+
+    @override_settings(
+        EMAIL_BACKEND='notifications.email_backends.BrevoAPIEmailBackend',
+        BREVO_API_KEY='xkeysib-secret-never-echo',
+        DEFAULT_FROM_EMAIL='Smart-TMS <sender@example.com>',
+    )
+    def test_brevo_http_error_handled_gracefully_without_leaking_api_key(self):
+        err_body = io.BytesIO(b'{"message": "Invalid key xkeysib-secret-never-echo", "code": "unauthorized"}')
+        http_err = urllib.error.HTTPError(
+            'https://api.brevo.com/v3/smtp/email',
+            401,
+            'Unauthorized',
+            {},
+            err_body,
+        )
+        with patch('notifications.email_backends.urllib.request.urlopen', side_effect=http_err):
+            ok, err = send_email_reliable(
+                to_email='sa_brevo@example.com',
+                subject='OTP Test',
+                template_name='otp_email',
+                context={'otp_code': '123456', 'purpose_label': 'Test', 'expiry_minutes': 5},
+                recipient=self.super_admin,
+                is_critical=True,
+                max_attempts=1,
+            )
+        self.assertFalse(ok)
+        self.assertIn('401', err)
+        self.assertNotIn('xkeysib-secret-never-echo', err)
+        log = NotificationDeliveryLog.objects.filter(status=NotificationDeliveryLog.DeliveryStatus.FAILED).first()
+        self.assertIsNotNone(log)
+        self.assertNotIn('xkeysib-secret-never-echo', log.error_message)
+
+    @override_settings(
+        EMAIL_BACKEND='notifications.email_backends.BrevoAPIEmailBackend',
+        BREVO_API_KEY='',
+        DEFAULT_FROM_EMAIL='Smart-TMS <sender@example.com>',
+    )
+    def test_brevo_missing_api_key_reports_unready_and_fails_safely(self):
+        self.assertFalse(is_smtp_configured()['smtp_ready'])
+        ok, err = send_email_reliable(
+            to_email='sa_brevo@example.com',
+            subject='Missing Key Test',
+            template_name='otp_email',
+            context={'otp_code': '123456', 'purpose_label': 'Test', 'expiry_minutes': 5},
+            recipient=self.super_admin,
+            is_critical=True,
+            max_attempts=1,
+        )
+        self.assertFalse(ok)
+        self.assertIn('BREVO_API_KEY', err)
