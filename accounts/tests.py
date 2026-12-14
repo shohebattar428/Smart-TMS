@@ -333,3 +333,116 @@ class DeploymentStorageAndMediaSecurityTests(TestCase):
         resp = self.client.get(reverse('healthz'))
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json(), {'status': 'ok'})
+
+
+class UserManagementListAndRBACTests(TestCase):
+    def setUp(self):
+        self.org_a = Organization.objects.create(
+            name='Alpha Logistics', code='UALPHA', phone='9999900101', address='Pune'
+        )
+        self.org_b = Organization.objects.create(
+            name='Beta Logistics', code='UBETA', phone='9999900102', address='Mumbai'
+        )
+        self.superadmin = User.objects.create_superuser(
+            username='um_superadmin', email='um_sa@example.com', password='Password@123'
+        )
+        self.admin_a = User.objects.create_user(
+            username='um_admin_a', password='Password@123', role=User.Role.ADMIN, organization=self.org_a
+        )
+        self.peer_admin_a = User.objects.create_user(
+            username='um_peer_admin_a', password='Password@123', role=User.Role.ADMIN, organization=self.org_a
+        )
+        self.tm_a = User.objects.create_user(
+            username='um_tm_a', password='Password@123', role=User.Role.TRANSPORT_MANAGER, organization=self.org_a
+        )
+        self.cust_a = User.objects.create_user(
+            username='um_cust_a', password='Password@123', role=User.Role.CUSTOMER, organization=self.org_a, is_active=False
+        )
+        self.user_b = User.objects.create_user(
+            username='um_user_b', password='Password@123', role=User.Role.CUSTOMER, organization=self.org_b
+        )
+        self.admin_unassigned = User.objects.create_user(
+            username='um_admin_unassigned', password='Password@123', role=User.Role.ADMIN, organization=None
+        )
+        self.cust_unassigned = User.objects.create_user(
+            username='um_cust_unassigned', password='Password@123', role=User.Role.CUSTOMER, organization=None
+        )
+
+    def test_super_admin_sees_all_users_with_counts_filters_and_pagination(self):
+        # Add extra users to exercise pagination (> 15 per page)
+        for i in range(12):
+            User.objects.create_user(
+                username=f'um_extra_{i:02d}',
+                password='Password@123',
+                role=User.Role.DRIVER,
+                organization=self.org_a,
+            )
+
+        self.client.force_login(self.superadmin)
+        resp_p1 = self.client.get(reverse('accounts:user_list'))
+        self.assertEqual(resp_p1.status_code, 200)
+        self.assertEqual(resp_p1.context['total_authorized_users'], 20)
+        self.assertEqual(resp_p1.context['page_obj'].paginator.count, 20)
+        self.assertEqual(len(resp_p1.context['page_obj']), 15)
+        self.assertContains(resp_p1, '20 users')
+
+        resp_p2 = self.client.get(reverse('accounts:user_list'), {'page': 2})
+        self.assertEqual(resp_p2.status_code, 200)
+        self.assertEqual(len(resp_p2.context['page_obj']), 5)
+
+        # Search + status filter
+        resp_inactive = self.client.get(reverse('accounts:user_list'), {'q': 'um_cust', 'status': 'inactive'})
+        self.assertEqual(resp_inactive.context['page_obj'].paginator.count, 1)
+        self.assertContains(resp_inactive, 'um_cust_a')
+        self.assertContains(resp_inactive, '1 of 20 users')
+
+    def test_org_admin_sees_all_org_non_superadmin_users_and_preserves_isolation(self):
+        self.client.force_login(self.admin_a)
+        resp = self.client.get(reverse('accounts:user_list'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context['total_authorized_users'], 4)
+        self.assertContains(resp, '4 users')
+
+        # Sees all Org A non-superadmin users (self, peer admin, TM, customer)
+        for uname in ('um_admin_a', 'um_peer_admin_a', 'um_tm_a', 'um_cust_a'):
+            self.assertContains(resp, uname)
+
+        # Never sees Super Admin, Org B, or unassigned users
+        for hidden in ('um_superadmin', 'um_user_b', 'um_admin_unassigned', 'um_cust_unassigned'):
+            self.assertNotContains(resp, hidden)
+
+        # Super Admin option excluded from role filter dropdown for normal Admin
+        role_keys = {r[0] for r in resp.context['role_choices']}
+        self.assertNotIn(User.Role.SUPER_ADMIN, role_keys)
+
+        # Peer Admin row must not render edit/delete URLs and remains protected at backend
+        self.assertNotContains(resp, reverse('accounts:user_edit', args=[self.peer_admin_a.pk]))
+        self.assertEqual(self.client.get(reverse('accounts:user_edit', args=[self.peer_admin_a.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse('accounts:user_edit', args=[self.superadmin.pk])).status_code, 403)
+        self.assertEqual(self.client.post(reverse('accounts:user_toggle_active', args=[self.superadmin.pk])).status_code, 403)
+        self.assertEqual(self.client.post(reverse('accounts:user_delete', args=[self.superadmin.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse('accounts:user_edit', args=[self.user_b.pk])).status_code, 403)
+
+        # Role + status filters work within Org A scope
+        resp_filtered = self.client.get(reverse('accounts:user_list'), {'role': User.Role.CUSTOMER, 'status': 'inactive'})
+        self.assertEqual(resp_filtered.context['page_obj'].paginator.count, 1)
+        self.assertContains(resp_filtered, 'um_cust_a')
+        self.assertContains(resp_filtered, '1 of 4 users')
+
+    def test_unassigned_admin_sees_and_manages_unassigned_users_without_breaching_superadmin_or_orgs(self):
+        self.client.force_login(self.admin_unassigned)
+        resp = self.client.get(reverse('accounts:user_list'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context['total_authorized_users'], 2)
+        self.assertContains(resp, 'um_admin_unassigned')
+        self.assertContains(resp, 'um_cust_unassigned')
+        self.assertNotContains(resp, 'um_superadmin')
+        self.assertNotContains(resp, 'um_admin_a')
+        self.assertNotContains(resp, 'um_user_b')
+
+        # Unassigned Admin can manage unassigned customer, but still blocked from Super Admin and Org A/B users
+        self.assertEqual(self.client.get(reverse('accounts:user_edit', args=[self.cust_unassigned.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse('accounts:user_edit', args=[self.superadmin.pk])).status_code, 403)
+        self.assertEqual(self.client.post(reverse('accounts:user_toggle_active', args=[self.superadmin.pk])).status_code, 403)
+        self.assertEqual(self.client.post(reverse('accounts:user_delete', args=[self.superadmin.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse('accounts:user_edit', args=[self.tm_a.pk])).status_code, 403)

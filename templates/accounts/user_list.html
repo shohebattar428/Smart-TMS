@@ -2,7 +2,16 @@
 {% block title %}User Management{% endblock %}
 {% block content %}
 <div class="tms-page-header">
-  <h4 class="tms-page-title"><i class="bi bi-person-gear text-primary"></i>User Management</h4>
+  <h4 class="tms-page-title">
+    <i class="bi bi-person-gear text-primary"></i>User Management
+    <span class="badge bg-secondary-subtle text-secondary fs-6 fw-normal ms-2">
+      {% if q or role_filter or status_filter %}
+        {{ page_obj.paginator.count }} of {{ total_authorized_users }} user{{ total_authorized_users|pluralize }}
+      {% else %}
+        {{ total_authorized_users }} user{{ total_authorized_users|pluralize }}
+      {% endif %}
+    </span>
+  </h4>
   <a href="{% url 'accounts:user_create' %}" class="btn btn-primary btn-sm">
     <i class="bi bi-plus-lg me-1"></i>Add User
   </a>
@@ -70,6 +79,7 @@
             {% endif %}
           </td>
           <td class="text-end text-nowrap">
+            {% if u.can_manage %}
             <a href="{% url 'accounts:user_edit' u.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i></a>
             {% if u.pk != user.pk %}
             <form method="post" action="{% url 'accounts:user_toggle_active' u.pk %}" class="d-inline">
@@ -83,6 +93,7 @@
                     data-confirm-message="Delete user {{ u.username }}?">
               <i class="bi bi-trash"></i>
             </button>
+            {% endif %}
             {% endif %}
           </td>
         </tr>

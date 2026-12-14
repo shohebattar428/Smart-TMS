@@ -385,16 +385,19 @@ def user_list(request):
 
     qs = User.objects.select_related('organization', 'branch').order_by('-date_joined')
     if not request.user.is_super_admin:
-        if not request.user.organization_id:
-            qs = qs.none()
+        if request.user.organization_id:
+            qs = qs.filter(organization=request.user.organization)
         else:
-            qs = qs.filter(organization=request.user.organization).exclude(
-                Q(is_superuser=True) | Q(role=User.Role.SUPER_ADMIN)
-            )
+            qs = qs.filter(organization__isnull=True)
+        qs = qs.exclude(Q(is_superuser=True) | Q(role=User.Role.SUPER_ADMIN))
+        role_choices = [r for r in User.Role.choices if r[0] != User.Role.SUPER_ADMIN]
     else:
         active_org = get_active_organization(request)
         if active_org:
             qs = qs.filter(organization=active_org)
+        role_choices = list(User.Role.choices)
+
+    total_authorized_users = qs.count()
 
     if q:
         qs = qs.filter(
@@ -413,10 +416,13 @@ def user_list(request):
 
     paginator = Paginator(qs, 15)
     page_obj = paginator.get_page(request.GET.get('page'))
+    for listed_user in page_obj.object_list:
+        listed_user.can_manage = can_manage_target_user(request.user, listed_user)
 
     return render(request, 'accounts/user_list.html', {
         'page_obj': page_obj,
-        'role_choices': User.Role.choices,
+        'role_choices': role_choices,
+        'total_authorized_users': total_authorized_users,
         'q': q,
         'role_filter': role_filter,
         'status_filter': status_filter,

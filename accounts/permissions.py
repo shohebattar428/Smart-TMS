@@ -117,13 +117,15 @@ def active_super_admin_count():
 
 
 def can_manage_target_user(actor, target_user):
-    """Enforce Super Admin protection rules on user management."""
+    """Enforce Super Admin protection and organization isolation on user management."""
     if actor.is_super_admin:
         return True
     if actor.effective_role == User.Role.ADMIN:
         if target_user.is_super_admin or target_user.effective_role == User.Role.ADMIN:
             return actor.pk == target_user.pk
-        return actor.organization_id is not None and actor.organization_id == target_user.organization_id
+        if actor.organization_id is None:
+            return target_user.organization_id is None
+        return actor.organization_id == target_user.organization_id
     return False
 
 
