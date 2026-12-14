@@ -1,0 +1,6 @@
+{% extends 'emails/base_email.txt' %}
+{% block text_body %}Hello {{ recipient_name|default:"User" }},
+
+Your Smart-TMS account status or access level has been updated:
+{{ status_message }}
+{% endblock %}

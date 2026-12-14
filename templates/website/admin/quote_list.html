@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% block title %}Quote Requests{% endblock %}
+{% block content %}
+<div class="tms-page-header">
+  <div>
+    <h4 class="tms-page-title"><i class="bi bi-file-earmark-text text-primary"></i>Quote Requests</h4>
+    <p class="text-muted small mb-0">Review, price, approve, and convert public quote requests into bookings.</p>
+  </div>
+  <a href="{% url 'website:admin_dashboard' %}" class="btn btn-outline-secondary btn-sm">Website Dashboard</a>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-3"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search ref, customer, email, route..."></div>
+      <div class="col-md-3">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All Statuses</option>
+          {% for val, lbl in status_choices %}<option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2"><input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm"></div>
+      <div class="col-md-2"><input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm"></div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'website:admin_quote_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Reference</th>
+          <th>Customer</th>
+          <th>Route &amp; Cargo</th>
+          <th>Pickup Date</th>
+          <th>Proposed Rate</th>
+          <th>Assigned To</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for qt in page_obj %}
+        <tr>
+          <td class="font-mono small fw-bold">{{ qt.quote_reference }}</td>
+          <td class="small">{{ qt.customer_name }}<div class="text-muted" style="font-size:0.74rem;">{{ qt.email }} &middot; {{ qt.phone }}</div></td>
+          <td class="small">{{ qt.pickup_location|truncatechars:24 }} &rarr; {{ qt.delivery_location|truncatechars:24 }}<div class="text-muted" style="font-size:0.74rem;">{{ qt.goods_description }} ({{ qt.approximate_weight }} {{ qt.weight_unit }})</div></td>
+          <td class="small">{{ qt.expected_pickup_date }}</td>
+          <td class="small font-mono">{% if qt.proposed_price %}Rs.{{ qt.proposed_price }}{% else %}-{% endif %}</td>
+          <td class="small">{{ qt.assigned_to.username|default:"Unassigned" }}</td>
+          <td><span class="badge bg-info-subtle text-info-emphasis">{{ qt.get_status_display }}</span></td>
+          <td><a href="{% url 'website:admin_quote_detail' qt.pk %}" class="btn btn-outline-primary btn-sm">Manage</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="p-4">{% include 'partials/empty_state.html' with title="No matching quote requests" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}

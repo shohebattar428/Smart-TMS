@@ -1,0 +1,172 @@
+{% extends 'base.html' %}
+{% block title %}Notification Delivery Monitor{% endblock %}
+{% block content %}
+<div class="tms-page-header">
+  <div>
+    <h4 class="tms-page-title"><i class="bi bi-activity text-primary"></i>Communication &amp; Delivery Monitor</h4>
+    <p class="text-muted small mb-0">Auditable Email, SMS, and WhatsApp dispatch logs (sensitive tokens &amp; OTPs are never logged).</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'notifications:list' %}" class="btn btn-outline-secondary btn-sm">My Notifications</a>
+    <form method="post" action="{% url 'notifications:sync_reminders' %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-repeat"></i> Run Reminders</button>
+    </form>
+  </div>
+</div>
+
+<!-- Gateway Readiness Row -->
+<div class="row g-3 mb-3">
+  <div class="col-md-4">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="fw-semibold"><i class="bi bi-envelope-at text-primary me-1"></i>SMTP Email</span>
+          {% if smtp_info.smtp_ready %}
+            <span class="badge bg-success-subtle text-success">SMTP Active</span>
+          {% else %}
+            <span class="badge bg-warning-subtle text-warning-emphasis">Console / Local</span>
+          {% endif %}
+        </div>
+        <div class="small text-muted">Host: {{ smtp_info.host|default:"console" }}:{{ smtp_info.port }}</div>
+        {% if smtp_info.masked_user %}<div class="small text-muted">Account: {{ smtp_info.masked_user }}</div>{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="fw-semibold"><i class="bi bi-chat-dots text-primary me-1"></i>SMS Provider</span>
+          {% if sms_info.enabled %}
+            <span class="badge bg-success-subtle text-success">{{ sms_info.provider }}</span>
+          {% else %}
+            <span class="badge bg-secondary-subtle text-secondary">Disabled</span>
+          {% endif %}
+        </div>
+        <div class="small text-muted">Optional Twilio / MSG91 via <code>SMS_PROVIDER</code> env settings.</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="fw-semibold"><i class="bi bi-whatsapp text-success me-1"></i>WhatsApp Business API</span>
+          {% if wa_info.enabled %}
+            <span class="badge bg-success-subtle text-success">Configured</span>
+          {% else %}
+            <span class="badge bg-secondary-subtle text-secondary">Disabled</span>
+          {% endif %}
+        </div>
+        <div class="small text-muted">Official Cloud API via <code>WHATSAPP_*</code> env vars.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- KPI Summary + Test Email Dispatcher -->
+<div class="row g-3 mb-3">
+  <div class="col-lg-7">
+    <div class="row g-3">
+      <div class="col-6 col-sm-3"><div class="card p-3 text-center"><div class="small text-muted">Total Logs</div><div class="fs-4 fw-bold">{{ summary.total }}</div></div></div>
+      <div class="col-6 col-sm-3"><div class="card p-3 text-center"><div class="small text-muted">Sent</div><div class="fs-4 fw-bold text-success">{{ summary.sent }}</div></div></div>
+      <div class="col-6 col-sm-3"><div class="card p-3 text-center"><div class="small text-muted">Failed</div><div class="fs-4 fw-bold text-danger">{{ summary.failed }}</div></div></div>
+      <div class="col-6 col-sm-3"><div class="card p-3 text-center"><div class="small text-muted">Skipped/Off</div><div class="fs-4 fw-bold text-secondary">{{ summary.disabled_or_skipped }}</div></div></div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-body py-3">
+        <form method="post" class="d-flex flex-column gap-2" data-loading="true">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="send_test_email">
+          <label class="small fw-semibold">Verify Outbound Email Delivery</label>
+          <div class="input-group input-group-sm">
+            <input type="email" name="test_email" class="form-control" value="{{ request.user.email }}" placeholder="recipient@domain.com" required>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-send me-1"></i>Send Test Email</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Filters -->
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-3"><input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Search email, subject, or error..."></div>
+      {% if branches and not request.user.branch_id %}
+      <div class="col-md-2">
+        <select name="branch" class="form-select form-select-sm">
+          <option value="">All Branches</option>
+          {% for b in branches %}<option value="{{ b.pk }}" {% if selected_branch == b.pk|stringformat:"s" %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="col-md-2">
+        <select name="channel" class="form-select form-select-sm">
+          <option value="">All Channels</option>
+          {% for val, lbl in channel_choices %}<option value="{{ val }}" {% if selected_channel == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All Statuses</option>
+          {% for val, lbl in status_choices %}<option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'notifications:admin_monitor' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Delivery Table -->
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Branch</th>
+          <th>Channel</th>
+          <th>Recipient</th>
+          <th>Subject</th>
+          <th>Provider</th>
+          <th>Status</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in page_obj %}
+        <tr>
+          <td class="small text-muted text-nowrap">{{ log.created_at|date:"Y-m-d H:i" }}</td>
+          <td class="small text-muted">{{ log.branch.name|default:"Org-Wide" }}</td>
+          <td><span class="badge bg-info-subtle text-info-emphasis">{{ log.get_channel_display }}</span></td>
+          <td class="small">{{ log.recipient_address|default:"-" }}</td>
+          <td class="small fw-semibold">{{ log.subject|truncatechars:45 }}</td>
+          <td class="small text-muted">{{ log.provider_name|default:"-" }}</td>
+          <td>
+            {% if log.status == 'sent' %}
+              <span class="badge bg-success-subtle text-success">Sent</span>
+            {% elif log.status == 'failed' %}
+              <span class="badge bg-danger-subtle text-danger">Failed</span>
+            {% else %}
+              <span class="badge bg-secondary-subtle text-secondary">{{ log.get_status_display }}</span>
+            {% endif %}
+          </td>
+          <td class="small text-muted">{{ log.error_message|truncatechars:60|default:"-" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="p-4">{% include 'partials/empty_state.html' with title="No delivery logs recorded yet" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}

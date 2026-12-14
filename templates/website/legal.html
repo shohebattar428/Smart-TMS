@@ -1,0 +1,25 @@
+{% extends 'website/base_public.html' %}
+{% block content %}
+<section class="tms-pub-banner">
+  <div class="container">
+    <span class="tms-section-eyebrow"><i class="bi bi-file-earmark-lock"></i>Legal &amp; Governance</span>
+    <h1 class="fw-bold display-6 mb-2">{{ heading }}</h1>
+    <p class="text-muted mb-0">{{ subtitle }}</p>
+  </div>
+</section>
+
+<section class="tms-pub-section">
+  <div class="container">
+    <div class="row justify-content-center">
+      <div class="col-lg-9">
+        <div class="tms-feature-card p-4 p-md-5">
+          <div style="white-space: pre-line; line-height: 1.8;">{{ body_text }}</div>
+          <div class="mt-4 pt-3 border-top small text-muted">
+            Last updated: {{ site.updated_at|date:"Y-m-d"|default:"Configured Default" }}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

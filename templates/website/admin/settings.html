@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+{% block title %}Website Settings{% endblock %}
+{% block content %}
+<div class="tms-page-header">
+  <div>
+    <h4 class="tms-page-title"><i class="bi bi-gear text-primary"></i>Public Website Settings &amp; Policies</h4>
+    <p class="text-muted small mb-0">Configure public company branding, hero text, contact info, social links, SEO defaults, and legal policies.</p>
+  </div>
+  <a href="{% url 'website:admin_dashboard' %}" class="btn btn-outline-secondary btn-sm">Website Overview</a>
+</div>
+
+<form method="post" enctype="multipart/form-data" data-loading="true">
+  {% csrf_token %}
+  <div class="row g-4">
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header fw-semibold">Branding &amp; Receiving Organization</div>
+        <div class="card-body row g-3">
+          {% if user.is_super_admin %}
+          <div class="col-12">
+            <label class="form-label small fw-semibold">Default Lead Organization</label>
+            <select name="organization" class="form-select">
+              <option value="">First Active Organization</option>
+              {% for o in organizations %}<option value="{{ o.pk }}" {% if site.organization_id == o.pk %}selected{% endif %}>{{ o.name }}</option>{% endfor %}
+            </select>
+          </div>
+          {% endif %}
+          <div class="col-md-6"><label class="form-label small fw-semibold">Company Name</label><input type="text" name="company_name" value="{{ site.company_name }}" class="form-control" required></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Tagline</label><input type="text" name="tagline" value="{{ site.tagline }}" class="form-control"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Website Logo</label><input type="file" name="logo" accept=".jpg,.jpeg,.png,.webp" class="form-control"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Favicon</label><input type="file" name="favicon" accept=".jpg,.jpeg,.png,.webp" class="form-control"></div>
+        </div>
+      </div>
+
+      <div class="card mb-4">
+        <div class="card-header fw-semibold">Homepage Hero &amp; CTA</div>
+        <div class="card-body row g-3">
+          <div class="col-12"><label class="form-label small fw-semibold">Hero Badge</label><input type="text" name="hero_badge" value="{{ site.hero_badge }}" class="form-control"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Hero Headline</label><input type="text" name="hero_title" value="{{ site.hero_title }}" class="form-control"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Hero Subtitle</label><textarea name="hero_subtitle" rows="2" class="form-control">{{ site.hero_subtitle }}</textarea></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Hero Button Label</label><input type="text" name="hero_cta_text" value="{{ site.hero_cta_text }}" class="form-control"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Hero Image</label><input type="file" name="hero_image" accept=".jpg,.jpeg,.png,.webp" class="form-control"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">CTA Headline</label><input type="text" name="cta_title" value="{{ site.cta_title }}" class="form-control"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">CTA Subtitle</label><textarea name="cta_subtitle" rows="2" class="form-control">{{ site.cta_subtitle }}</textarea></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header fw-semibold">About Us &amp; Why Choose Us</div>
+        <div class="card-body row g-3">
+          <div class="col-12"><label class="form-label small fw-semibold">About Title</label><input type="text" name="about_title" value="{{ site.about_title }}" class="form-control"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">About Intro</label><textarea name="about_intro" rows="2" class="form-control">{{ site.about_intro }}</textarea></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Mission</label><textarea name="about_mission" rows="3" class="form-control">{{ site.about_mission }}</textarea></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Vision</label><textarea name="about_vision" rows="3" class="form-control">{{ site.about_vision }}</textarea></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Values (1 per line)</label><textarea name="about_values" rows="3" class="form-control">{{ site.about_values }}</textarea></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Safety &amp; Compliance Note</label><textarea name="about_safety_note" rows="2" class="form-control">{{ site.about_safety_note }}</textarea></div>
+          <div class="col-12"><label class="form-label small fw-semibold">About Page Image</label><input type="file" name="about_image" accept=".jpg,.jpeg,.png,.webp" class="form-control"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Why Choose Us Title</label><input type="text" name="why_choose_title" value="{{ site.why_choose_title }}" class="form-control"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Why Choose Us Intro</label><textarea name="why_choose_intro" rows="2" class="form-control">{{ site.why_choose_intro }}</textarea></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card mb-4">
+        <div class="card-header fw-semibold">Contact Details &amp; Social Media (Only Shown When Configured)</div>
+        <div class="card-body row g-3">
+          <div class="col-md-6"><label class="form-label small fw-semibold">Public Contact Email</label><input type="email" name="contact_email" value="{{ site.contact_email }}" class="form-control"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Public Phone</label><input type="text" name="contact_phone" value="{{ site.contact_phone }}" class="form-control"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Business Address</label><textarea name="business_address" rows="2" class="form-control">{{ site.business_address }}</textarea></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Business Hours</label><input type="text" name="business_hours" value="{{ site.business_hours }}" class="form-control" placeholder="Mon - Sat, 9 AM - 7 PM"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">WhatsApp Number</label><input type="text" name="whatsapp_number" value="{{ site.whatsapp_number }}" class="form-control" placeholder="9198XXXXXXXX"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Office Lat (Optional Map)</label><input type="text" name="contact_lat" value="{{ site.contact_lat|default:'' }}" class="form-control"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Office Lng (Optional Map)</label><input type="text" name="contact_lng" value="{{ site.contact_lng|default:'' }}" class="form-control"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">LinkedIn URL</label><input type="url" name="linkedin_url" value="{{ site.linkedin_url }}" class="form-control"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">X / Twitter URL</label><input type="url" name="twitter_url" value="{{ site.twitter_url }}" class="form-control"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Facebook URL</label><input type="url" name="facebook_url" value="{{ site.facebook_url }}" class="form-control"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Instagram URL</label><input type="url" name="instagram_url" value="{{ site.instagram_url }}" class="form-control"></div>
+        </div>
+      </div>
+
+      <div class="card mb-4">
+        <div class="card-header fw-semibold">Demo Metrics, SEO &amp; Footer</div>
+        <div class="card-body row g-3">
+          <div class="col-12">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" name="show_demo_metrics" id="showDemoMetrics" {% if site.show_demo_metrics %}checked{% endif %}>
+              <label class="form-check-label small fw-semibold" for="showDemoMetrics">Show Homepage Platform Benchmarks Bar (Demo Showcase)</label>
+            </div>
+          </div>
+          <div class="col-md-4"><label class="form-label small">Stat 1 Val</label><input type="text" name="stat_1_value" value="{{ site.stat_1_value }}" class="form-control form-control-sm"></div>
+          <div class="col-md-8"><label class="form-label small">Stat 1 Label</label><input type="text" name="stat_1_label" value="{{ site.stat_1_label }}" class="form-control form-control-sm"></div>
+          <div class="col-md-4"><label class="form-label small">Stat 2 Val</label><input type="text" name="stat_2_value" value="{{ site.stat_2_value }}" class="form-control form-control-sm"></div>
+          <div class="col-md-8"><label class="form-label small">Stat 2 Label</label><input type="text" name="stat_2_label" value="{{ site.stat_2_label }}" class="form-control form-control-sm"></div>
+          <div class="col-md-4"><label class="form-label small">Stat 3 Val</label><input type="text" name="stat_3_value" value="{{ site.stat_3_value }}" class="form-control form-control-sm"></div>
+          <div class="col-md-8"><label class="form-label small">Stat 3 Label</label><input type="text" name="stat_3_label" value="{{ site.stat_3_label }}" class="form-control form-control-sm"></div>
+          <div class="col-md-4"><label class="form-label small">Stat 4 Val</label><input type="text" name="stat_4_value" value="{{ site.stat_4_value }}" class="form-control form-control-sm"></div>
+          <div class="col-md-8"><label class="form-label small">Stat 4 Label</label><input type="text" name="stat_4_label" value="{{ site.stat_4_label }}" class="form-control form-control-sm"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">SEO Default Title</label><input type="text" name="meta_title" value="{{ site.meta_title }}" class="form-control form-control-sm"></div>
+          <div class="col-12"><label class="form-label small fw-semibold">SEO Meta Description</label><textarea name="meta_description" rows="2" class="form-control form-control-sm">{{ site.meta_description }}</textarea></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Footer Description</label><textarea name="footer_about" rows="2" class="form-control form-control-sm">{{ site.footer_about }}</textarea></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Copyright Text</label><input type="text" name="footer_copyright" value="{{ site.footer_copyright }}" class="form-control form-control-sm"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header fw-semibold">Privacy Policy &amp; Terms Content</div>
+        <div class="card-body row g-3">
+          <div class="col-12"><label class="form-label small fw-semibold">Privacy Policy</label><textarea name="privacy_policy_content" rows="5" class="form-control form-control-sm">{{ site.privacy_policy_content }}</textarea></div>
+          <div class="col-12"><label class="form-label small fw-semibold">Terms &amp; Conditions</label><textarea name="terms_conditions_content" rows="5" class="form-control form-control-sm">{{ site.terms_conditions_content }}</textarea></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mt-4 d-flex justify-content-end">
+    <button type="submit" class="btn btn-primary btn-lg px-5"><i class="bi bi-check2-circle me-1"></i>Save Website Settings</button>
+  </div>
+</form>
+{% endblock %}

@@ -1,14 +1,14 @@
 {% extends 'base.html' %}
 {% block title %}Trip-Wise Profit & Loss{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <h4 class="fw-bold mb-0"><i class="bi bi-graph-up-arrow me-2 text-primary"></i>Trip-Wise Profit & Loss</h4>
+<div class="tms-page-header">
+  <h4 class="tms-page-title"><i class="bi bi-graph-up-arrow text-primary"></i>Trip-Wise Profit &amp; Loss</h4>
 </div>
 
-<div class="row g-3 mb-3">
-  <div class="col-md-4"><div class="kpi-card kpi-success"><div class="kpi-label">Total Trip Income</div><div class="kpi-value text-success">Rs.{{ total_income|floatformat:2 }}</div></div></div>
-  <div class="col-md-4"><div class="kpi-card kpi-danger"><div class="kpi-label">Total Trip Expenses</div><div class="kpi-value text-danger">Rs.{{ total_expense|floatformat:2 }}</div></div></div>
-  <div class="col-md-4"><div class="kpi-card {% if net_profit >= 0 %}kpi-info{% else %}kpi-danger{% endif %}"><div class="kpi-label">Net Business Profit</div><div class="kpi-value">Rs.{{ net_profit|floatformat:2 }}</div></div></div>
+<div class="row g-3 mb-3 tms-stagger">
+  <div class="col-md-4"><div class="kpi-card kpi-success"><div class="kpi-label">Total Trip Income</div><div class="kpi-value text-success" data-countup="true">Rs.{{ total_income|floatformat:2 }}</div></div></div>
+  <div class="col-md-4"><div class="kpi-card kpi-danger"><div class="kpi-label">Total Trip Expenses</div><div class="kpi-value text-danger" data-countup="true">Rs.{{ total_expense|floatformat:2 }}</div></div></div>
+  <div class="col-md-4"><div class="kpi-card {% if net_profit >= 0 %}kpi-info{% else %}kpi-danger{% endif %}"><div class="kpi-label">Net Business Profit</div><div class="kpi-value" data-countup="true">Rs.{{ net_profit|floatformat:2 }}</div></div></div>
 </div>
 
 <!-- Interactive Trip Profit Calculator (PDF Page 4) -->

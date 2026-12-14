@@ -12,10 +12,11 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from accounts.models import ActivityLog, User
-from accounts.permissions import STAFF_ROLES, get_active_organization, role_required, scope_queryset_to_org
+from accounts.permissions import STAFF_ROLES, get_active_organization, requires_email_verification, role_required, scope_queryset_to_org
 from accounts.utils import (
     ALLOWED_DOCUMENT_EXTENSIONS,
     log_activity,
+    parse_date_safe,
     parse_decimal,
     parse_int,
     validate_uploaded_file,
@@ -24,14 +25,15 @@ from bookings.models import Booking, CustomerFeedback
 from customers.models import Customer
 from drivers.models import Driver
 from expenses.models import Expense, sync_fuel_expense
-from finance.models import Invoice, Payment
-from finance.pdf_utils import build_invoice_pdf
+from finance.models import Invoice, Payment, RazorpayTransaction
+from finance.pdf_utils import build_invoice_pdf, build_payment_receipt_pdf
+from finance.razorpay_service import is_razorpay_configured
 from fuel.models import FuelEntry
 from maintenance.models import MaintenanceRecord
 from notifications.models import Notification
 from notifications.services import notify_org_staff
 from trips.models import Trip
-from trips.services import complete_trip_atomic, start_trip_atomic
+from trips.services import complete_trip_atomic, compute_gps_freshness, start_trip_atomic
 from vehicles.models import Vehicle
 
 
@@ -412,21 +414,66 @@ def customer_portal(request):
         payment_category=Payment.Category.REFUND
     ).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
 
+    payable_invoices = invoices.filter(pending_amount__gt=0)
+    payable_bookings = bookings.exclude(status=Booking.Status.CANCELLED).filter(
+        remaining_balance__gt=0,
+    ).exclude(invoices__status__in=[Invoice.Status.UNPAID, Invoice.Status.PARTIALLY_PAID, Invoice.Status.PAID])
+    rzp_transactions = customer.razorpay_transactions.select_related('invoice', 'booking', 'payment').order_by('-created_at')[:8]
+
     return render(request, 'dashboard/customer_portal.html', {
         'customer': customer,
         'total_bookings': bookings.count(),
         'active_bookings': bookings.filter(status__in=[Booking.Status.PENDING, Booking.Status.CONFIRMED, Booking.Status.VEHICLE_ASSIGNED, Booking.Status.IN_TRANSIT]).count(),
+        'completed_bookings': bookings.filter(status=Booking.Status.DELIVERED).count(),
+        'pending_payments_count': invoices.filter(pending_amount__gt=0).count(),
         'total_billed': total_billed,
         'total_paid': total_paid,
         'outstanding': outstanding,
         'recent_bookings': bookings[:8],
         'recent_invoices': invoices[:6],
         'recent_payments': payments[:6],
+        'payable_invoices': payable_invoices[:6],
+        'payable_bookings': payable_bookings[:6],
+        'razorpay_transactions': rzp_transactions,
+        'razorpay_configured': is_razorpay_configured(),
+    })
+
+
+@role_required(User.Role.CUSTOMER)
+def customer_bookings_list(request):
+    """Filterable booking history for the logged-in customer."""
+    from django.core.paginator import Paginator
+    customer = _get_customer_for_user(request.user)
+    if not customer:
+        return render(request, 'dashboard/customer_bookings_list.html', {'customer': None})
+    qs = customer.bookings.select_related('assigned_vehicle', 'assigned_driver').order_by('-booking_date', '-created_at')
+    q = request.GET.get('q', '').strip()
+    status = request.GET.get('status', '').strip()
+    if q:
+        qs = qs.filter(
+            Q(booking_id__icontains=q)
+            | Q(pickup_address__icontains=q)
+            | Q(delivery_address__icontains=q)
+            | Q(material_description__icontains=q)
+        )
+    if status:
+        qs = qs.filter(status=status)
+    page_obj = Paginator(qs, 12).get_page(request.GET.get('page'))
+    return render(request, 'dashboard/customer_bookings_list.html', {
+        'customer': customer,
+        'page_obj': page_obj,
+        'status_choices': Booking.Status.choices,
+        'q': q,
+        'status': status,
     })
 
 
 @role_required(User.Role.CUSTOMER)
 def customer_booking_create(request):
+    if requires_email_verification(request.user):
+        request.session['pending_verify_email'] = (request.user.email or '').strip().lower()
+        messages.warning(request, 'Please verify your email address via OTP before submitting bookings.')
+        return redirect('accounts:verify_email')
     customer = _get_customer_for_user(request.user)
     if not customer:
         messages.error(request, 'No customer profile linked to your account.')
@@ -439,7 +486,7 @@ def customer_booking_create(request):
         weight = parse_decimal(request.POST.get('weight'), '0.00')
         weight_unit = request.POST.get('weight_unit', Booking.WeightUnit.TONS)
         quantity = parse_decimal(request.POST.get('quantity'), '1.00')
-        expected_delivery_date = request.POST.get('expected_delivery_date', '').strip() or None
+        expected_delivery_date = parse_date_safe(request.POST.get('expected_delivery_date'))
         special_instructions = request.POST.get('special_instructions', '').strip()
 
         if not pickup_address or not delivery_address or not material_description:
@@ -491,13 +538,74 @@ def customer_booking_detail(request, pk):
         customer=customer,
     )
     trips = booking.trips.select_related('vehicle', 'driver').prefetch_related('location_logs').order_by('-created_at')
-    invoices = booking.invoices.order_by('-invoice_date')
+    invoices = booking.invoices.exclude(status=Invoice.Status.CANCELLED).order_by('-invoice_date')
+    latest_log = None
+    gps_points = []
+    for t in trips:
+        logs = list(t.location_logs.order_by('-recorded_at')[:50])
+        if logs and not latest_log:
+            latest_log = logs[0]
+        for pt in reversed(logs):
+            gps_points.append({
+                'lat': float(pt.latitude),
+                'lng': float(pt.longitude),
+                'note': pt.location_note,
+                'recorded_at': pt.recorded_at.strftime('%Y-%m-%d %H:%M'),
+            })
+    freshness = compute_gps_freshness(latest_log.recorded_at if latest_log else None)
+    unpaid_invoice = invoices.filter(pending_amount__gt=0).first()
+    booking_payments = booking.payments.filter(party_type=Payment.PartyType.CUSTOMER).order_by('-payment_date', '-created_at')
+    booking_rzp_txs = booking.razorpay_transactions.select_related('payment', 'invoice').order_by('-created_at')[:8]
     return render(request, 'dashboard/customer_booking_detail.html', {
         'customer': customer,
         'booking': booking,
         'trips': trips,
         'invoices': invoices,
+        'unpaid_invoice': unpaid_invoice,
+        'booking_payments': booking_payments,
+        'booking_rzp_txs': booking_rzp_txs,
+        'razorpay_configured': is_razorpay_configured(),
+        'latest_log': latest_log,
+        'freshness': freshness,
+        'gps_points_json': json.dumps(gps_points),
     })
+
+
+@role_required(User.Role.CUSTOMER)
+def customer_booking_document(request, pk):
+    """Customer-isolated printable Lorry Receipt / Booking Confirmation."""
+    customer = _get_customer_for_user(request.user)
+    if not customer:
+        raise PermissionDenied('No customer profile linked.')
+    booking = get_object_or_404(
+        Booking.objects.select_related('customer', 'assigned_vehicle', 'assigned_driver', 'organization'),
+        pk=pk,
+        customer=customer,
+    )
+    invoice = booking.invoices.exclude(status=Invoice.Status.CANCELLED).first()
+    if invoice:
+        return render(request, 'finance/lr_print.html', {'invoice': invoice})
+    return render(request, 'dashboard/customer_booking_summary_print.html', {'booking': booking})
+
+
+@role_required(User.Role.CUSTOMER)
+def customer_payment_receipt(request, pk):
+    """Customer-isolated payment receipt view and PDF download."""
+    customer = _get_customer_for_user(request.user)
+    if not customer:
+        raise PermissionDenied('No customer profile linked.')
+    payment = get_object_or_404(
+        Payment.objects.select_related('customer', 'invoice', 'booking', 'organization'),
+        pk=pk,
+        customer=customer,
+        party_type=Payment.PartyType.CUSTOMER,
+    )
+    if request.GET.get('format') == 'pdf':
+        pdf_bytes = build_payment_receipt_pdf(payment)
+        resp = HttpResponse(pdf_bytes, content_type='application/pdf')
+        resp['Content-Disposition'] = f'attachment; filename="{payment.receipt_number}.pdf"'
+        return resp
+    return render(request, 'finance/payment_receipt.html', {'payment': payment})
 
 
 @role_required(User.Role.CUSTOMER)
@@ -507,10 +615,13 @@ def customer_invoices(request):
         return render(request, 'dashboard/customer_invoices.html', {'customer': None})
     invoices = customer.invoices.exclude(status=Invoice.Status.CANCELLED).order_by('-invoice_date')
     payments = customer.payments.filter(party_type=Payment.PartyType.CUSTOMER).order_by('-payment_date')
+    rzp_transactions = customer.razorpay_transactions.select_related('invoice', 'booking', 'payment').order_by('-created_at')[:20]
     return render(request, 'dashboard/customer_invoices.html', {
         'customer': customer,
         'invoices': invoices,
         'payments': payments,
+        'rzp_transactions': rzp_transactions,
+        'razorpay_configured': is_razorpay_configured(),
     })
 
 
@@ -571,7 +682,8 @@ def customer_invoice_detail(request, pk):
         'customer': customer,
         'invoice': invoice,
         'payments': invoice.payments.order_by('-payment_date'),
-        'razorpay_configured': bool(settings.RAZORPAY_KEY_ID and settings.RAZORPAY_KEY_SECRET),
+        'rzp_transactions': invoice.razorpay_transactions.select_related('payment').order_by('-created_at')[:10],
+        'razorpay_configured': is_razorpay_configured(),
     })
 
 

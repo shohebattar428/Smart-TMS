@@ -17,8 +17,10 @@ from accounts.permissions import (
 from accounts.utils import (
     ALLOWED_DOCUMENT_EXTENSIONS,
     log_activity,
+    parse_date_safe,
     parse_decimal,
     parse_int,
+    safe_get_by_pk,
     validate_uploaded_file,
 )
 from drivers.models import Driver
@@ -38,6 +40,8 @@ def fuel_list(request):
     vehicle_id = request.GET.get('vehicle', '').strip()
     date_from = request.GET.get('date_from', '').strip()
     date_to = request.GET.get('date_to', '').strip()
+    df_parsed = parse_date_safe(date_from)
+    dt_parsed = parse_date_safe(date_to)
 
     if q:
         qs = qs.filter(
@@ -48,10 +52,10 @@ def fuel_list(request):
         )
     if vehicle_id:
         qs = qs.filter(vehicle_id=vehicle_id)
-    if date_from:
-        qs = qs.filter(fuel_date__gte=date_from)
-    if date_to:
-        qs = qs.filter(fuel_date__lte=date_to)
+    if df_parsed:
+        qs = qs.filter(fuel_date__gte=df_parsed)
+    if dt_parsed:
+        qs = qs.filter(fuel_date__lte=dt_parsed)
 
     totals = qs.aggregate(
         total_litres=Sum('quantity_litres'),
@@ -69,10 +73,10 @@ def fuel_list(request):
         litres = v_fuel['litres'] or Decimal('0.00')
         if litres > 0:
             km_qs = v.trips.filter(status=Trip.Status.COMPLETED)
-            if date_from:
-                km_qs = km_qs.filter(actual_arrival__date__gte=date_from)
-            if date_to:
-                km_qs = km_qs.filter(actual_arrival__date__lte=date_to)
+            if df_parsed:
+                km_qs = km_qs.filter(actual_arrival__date__gte=df_parsed)
+            if dt_parsed:
+                km_qs = km_qs.filter(actual_arrival__date__lte=dt_parsed)
             km = km_qs.aggregate(total=Sum('total_distance'))['total'] or 0
             mileage = round(float(km) / float(litres), 2) if km > 0 else None
             vehicle_stats.append({
@@ -106,7 +110,7 @@ def fuel_create(request):
     drivers = scope_queryset_to_org(Driver.objects.all(), request)
 
     if request.method == 'POST':
-        vehicle = vehicles.filter(pk=request.POST.get('vehicle')).first()
+        vehicle = safe_get_by_pk(vehicles, request.POST.get('vehicle'))
         trip_id = request.POST.get('trip', '').strip()
         driver_id = request.POST.get('driver', '').strip()
         trip = trips.filter(pk=trip_id).first() if trip_id else None
@@ -150,6 +154,8 @@ def fuel_create(request):
                 if odometer and odometer > vehicle.current_odometer:
                     vehicle.current_odometer = odometer
                     vehicle.save(update_fields=['current_odometer', 'updated_at'])
+                    from maintenance.predictor import evaluate_and_notify_vehicle
+                    evaluate_and_notify_vehicle(vehicle)
                 log_activity(request, ActivityLog.Action.CREATE, 'fuel', f'Recorded fuel entry {qty}L for {vehicle.registration_number}', obj=entry)
             messages.success(request, f'Fuel entry saved (Total: Rs.{entry.total_cost}).')
             return redirect('fuel:list')
@@ -172,7 +178,7 @@ def fuel_edit(request, pk):
     drivers = scope_queryset_to_org(Driver.objects.filter(organization=entry.organization), request)
 
     if request.method == 'POST':
-        vehicle = vehicles.filter(pk=request.POST.get('vehicle')).first()
+        vehicle = safe_get_by_pk(vehicles, request.POST.get('vehicle'))
         trip_id = request.POST.get('trip', '').strip()
         driver_id = request.POST.get('driver', '').strip()
         trip = trips.filter(pk=trip_id).first() if trip_id else None
@@ -217,6 +223,7 @@ def fuel_edit(request, pk):
         'trips': trips[:100],
         'drivers': drivers,
         'fuel_types': FuelEntry.FuelType.choices,
+        'today': timezone.localdate().isoformat(),
     })
 
 

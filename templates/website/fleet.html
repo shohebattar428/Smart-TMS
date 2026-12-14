@@ -1,0 +1,51 @@
+{% extends 'website/base_public.html' %}
+{% load static %}
+{% block content %}
+<section class="tms-pub-banner">
+  <div class="container">
+    <span class="tms-section-eyebrow"><i class="bi bi-truck"></i>Public Fleet Showcase</span>
+    <h1 class="fw-bold display-6 mb-2">Commercial Vehicle Categories &amp; Capacities</h1>
+    <p class="text-muted mb-0" style="max-width: 720px;">Compare public vehicle classes, payload ranges, and recommended freight applications before requesting a quote.</p>
+  </div>
+</section>
+
+<section class="tms-pub-section">
+  <div class="container">
+    <div class="tms-hero-media mb-4">
+      <img src="{% static 'images/website/fleet-showcase.jpg' %}" alt="Smart-TMS public vehicle fleet categories" style="max-height: 360px;">
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-4 align-items-center">
+      <a href="{% url 'website:fleet' %}" class="btn btn-sm {% if not selected_type %}btn-primary{% else %}btn-outline-secondary{% endif %}">All Categories</a>
+      {% for val, lbl in vehicle_types %}
+        <a href="?type={{ val }}" class="btn btn-sm {% if selected_type == val %}btn-primary{% else %}btn-outline-secondary{% endif %}">{{ lbl }}</a>
+      {% endfor %}
+    </div>
+
+    <div class="row g-4">
+      {% for cat in categories %}
+      <div class="col-md-6 col-lg-4">
+        <div class="tms-feature-card d-flex flex-column">
+          {% if cat.image %}
+            <img src="{{ cat.image.url }}" alt="{{ cat.title }}" class="rounded-3 mb-3 w-100" style="height: 175px; object-fit: cover;">
+          {% endif %}
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="badge bg-info-subtle text-info-emphasis">{{ cat.get_vehicle_type_display }}</span>
+            <span class="font-mono fw-bold small text-primary">{{ cat.capacity_range }}</span>
+          </div>
+          <h5 class="fw-bold mb-1">{{ cat.title }}</h5>
+          {% if cat.dimensions_info %}<div class="small text-muted mb-2"><i class="bi bi-rulers me-1"></i>{{ cat.dimensions_info }}</div>{% endif %}
+          <p class="small text-muted flex-grow-1 mb-3">{{ cat.description }}</p>
+          <div class="p-2 px-3 rounded-3 border small mb-3" style="background: var(--tms-surface-subtle);">
+            <strong>Ideal For:</strong> {{ cat.suitable_cargo }}
+          </div>
+          <a href="{% url 'website:request_quote' %}?vehicle_type={{ cat.vehicle_type }}" class="btn btn-primary btn-sm w-100">Request This Vehicle Class</a>
+        </div>
+      </div>
+      {% empty %}
+      <div class="col-12">{% include 'partials/empty_state.html' with title="No matching vehicle categories found" %}</div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}

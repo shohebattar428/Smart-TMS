@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block title %}Contact Inquiries{% endblock %}
+{% block content %}
+<div class="tms-page-header">
+  <div>
+    <h4 class="tms-page-title"><i class="bi bi-envelope-paper text-primary"></i>Contact Inquiries</h4>
+    <p class="text-muted small mb-0">Track public contact messages, assign staff, and send customer email replies.</p>
+  </div>
+  <a href="{% url 'website:admin_dashboard' %}" class="btn btn-outline-secondary btn-sm">Website Dashboard</a>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-3"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search ref, sender, email, subject..."></div>
+      <div class="col-md-3">
+        <select name="status" class="form-select form-select-sm">
+          <option value="">All Statuses</option>
+          {% for val, lbl in status_choices %}<option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2"><input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm"></div>
+      <div class="col-md-2"><input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm"></div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <a href="{% url 'website:admin_inquiry_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead><tr><th>Ref</th><th>Sender</th><th>Subject</th><th>Assigned</th><th>Status</th><th>Received</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for inq in page_obj %}
+        <tr class="{% if not inq.is_read %}fw-semibold{% endif %}">
+          <td class="font-mono small">{{ inq.inquiry_reference }}</td>
+          <td class="small">{{ inq.name }}<div class="text-muted" style="font-size:0.74rem;">{{ inq.email }}</div></td>
+          <td class="small">{{ inq.subject|truncatechars:42 }}</td>
+          <td class="small">{{ inq.assigned_to.username|default:"Unassigned" }}</td>
+          <td>
+            {% if not inq.is_read %}<span class="badge bg-danger-subtle text-danger me-1">Unread</span>{% endif %}
+            <span class="badge bg-info-subtle text-info-emphasis">{{ inq.get_status_display }}</span>
+          </td>
+          <td class="small text-muted">{{ inq.created_at|date:"Y-m-d H:i" }}</td>
+          <td><a href="{% url 'website:admin_inquiry_detail' inq.pk %}" class="btn btn-outline-primary btn-sm">Open</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="p-4">{% include 'partials/empty_state.html' with title="No matching inquiries" %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include 'partials/pagination.html' %}
+{% endblock %}

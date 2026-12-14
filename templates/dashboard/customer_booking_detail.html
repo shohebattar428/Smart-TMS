@@ -1,9 +1,36 @@
 {% extends 'base.html' %}
 {% block title %}Booking {{ booking.booking_id }}{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="fw-bold mb-0">Booking {{ booking.booking_id }} <span class="badge bg-primary">{{ booking.get_status_display }}</span></h4>
-  <a href="{% url 'dashboard:customer_portal' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+<div class="tms-page-header">
+  <h4 class="tms-page-title font-mono">Booking {{ booking.booking_id }} <span class="badge bg-primary ms-2">{{ booking.get_status_display }}</span></h4>
+  <div class="d-flex gap-2">
+    <a href="{% url 'dashboard:customer_booking_document' booking.pk %}" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-earmark-text me-1"></i>Booking / LR Document</a>
+    <a href="{% url 'dashboard:customer_bookings_list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+  </div>
+</div>
+
+<!-- Shipment Stepper -->
+<div class="card mb-3">
+  <div class="card-body py-3">
+    <div class="tms-stepper">
+      <div class="tms-step {% if booking.status != 'cancelled' %}done{% endif %}">
+        <div class="tms-step-dot"><i class="bi bi-journal-check"></i></div>
+        <div>Requested</div>
+      </div>
+      <div class="tms-step {% if booking.status in 'confirmed,vehicle_assigned,in_transit,delivered' %}done{% endif %}">
+        <div class="tms-step-dot"><i class="bi bi-truck"></i></div>
+        <div>Dispatched</div>
+      </div>
+      <div class="tms-step {% if booking.status == 'in_transit' %}active{% elif booking.status == 'delivered' %}done{% endif %}">
+        <div class="tms-step-dot"><i class="bi bi-signpost-split"></i></div>
+        <div>In Transit</div>
+      </div>
+      <div class="tms-step {% if booking.status == 'delivered' %}done{% endif %}">
+        <div class="tms-step-dot"><i class="bi bi-patch-check-fill"></i></div>
+        <div>Delivered</div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div class="row g-3">
@@ -16,31 +43,98 @@
           <div class="col-md-6"><strong>Delivery:</strong> {{ booking.delivery_address }}</div>
           <div class="col-md-6"><strong>Material:</strong> {{ booking.material_description }} ({{ booking.weight }} {{ booking.weight_unit }}, Qty: {{ booking.quantity }})</div>
           <div class="col-md-6"><strong>Expected Delivery:</strong> {{ booking.expected_delivery_date|default:"-" }}</div>
-          <div class="col-md-6"><strong>Vehicle:</strong> {{ booking.assigned_vehicle.registration_number|default:"Pending assignment" }}</div>
-          <div class="col-md-6"><strong>Driver:</strong> {{ booking.assigned_driver.full_name|default:"Pending assignment" }}</div>
-          <div class="col-md-4"><strong>Total Charges:</strong> Rs.{{ booking.total_charges }}</div>
-          <div class="col-md-4"><strong>Advance:</strong> Rs.{{ booking.advance_amount }}</div>
-          <div class="col-md-4"><strong>Balance:</strong> Rs.{{ booking.remaining_balance }}</div>
+          <div class="col-md-6"><strong>Vehicle:</strong> <span class="font-mono">{{ booking.assigned_vehicle.registration_number|default:"Pending assignment" }}</span></div>
+          <div class="col-md-6"><strong>Driver:</strong> {% if booking.assigned_driver %}{{ booking.assigned_driver.full_name }} ({{ booking.assigned_driver.phone }}){% else %}Pending assignment{% endif %}</div>
+          <div class="col-md-3"><strong>Total Charges:</strong> <span class="font-mono">Rs.{{ booking.total_charges }}</span></div>
+          <div class="col-md-3"><strong>Paid / Advance:</strong> <span class="font-mono text-success">Rs.{{ booking.advance_amount }}</span></div>
+          <div class="col-md-3"><strong>Balance:</strong> <span class="font-mono fw-bold text-danger">Rs.{{ booking.remaining_balance }}</span></div>
+          <div class="col-md-3"><strong>Payment Status:</strong> <span class="badge bg-secondary-subtle text-dark">{{ booking.payment_status_label }}</span></div>
+        </div>
+      </div>
+    </div>
+
+    {% if unpaid_invoice %}
+    <div class="card mb-3 border-info-subtle">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-credit-card-2-front me-2 text-info"></i>Pay Invoice {{ unpaid_invoice.invoice_number }} Online</span>
+        <span class="badge bg-danger-subtle text-danger font-mono">Pending: Rs.{{ unpaid_invoice.pending_amount }}</span>
+      </div>
+      <div class="card-body">
+        {% if razorpay_configured %}
+        <form class="js-razorpay-pay-form row g-2 align-items-end" data-target-type="invoice" data-target-id="{{ unpaid_invoice.pk }}" data-default-amount="{{ unpaid_invoice.pending_amount }}">
+          {% csrf_token %}
+          <div class="col-sm-6">
+            <label class="form-label small fw-semibold mb-1">Amount to Pay (Full or Partial, Rs.)</label>
+            <input type="number" step="0.01" min="1.00" max="{{ unpaid_invoice.pending_amount }}" name="amount" class="form-control form-control-sm font-mono" value="{{ unpaid_invoice.pending_amount }}" required>
+          </div>
+          <div class="col-sm-6 d-flex gap-2">
+            <button type="submit" class="btn btn-primary btn-sm flex-grow-1"><i class="bi bi-shield-lock me-1"></i>Pay Now with Razorpay</button>
+            <a href="{% url 'dashboard:customer_invoice_detail' unpaid_invoice.pk %}" class="btn btn-outline-secondary btn-sm">View Invoice</a>
+          </div>
+        </form>
+        {% else %}
+          <a href="{% url 'dashboard:customer_invoice_detail' unpaid_invoice.pk %}" class="btn btn-primary btn-sm">Open Invoice &amp; Submit Payment Reference</a>
+        {% endif %}
+      </div>
+    </div>
+    {% elif booking.status != 'cancelled' and booking.remaining_balance > 0 %}
+    <div class="card mb-3 border-info-subtle">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-credit-card-2-front me-2 text-info"></i>Booking Advance / Balance Payment (Razorpay)</span>
+        <span class="badge bg-warning-subtle text-warning-emphasis font-mono">Remaining: Rs.{{ booking.remaining_balance }}</span>
+      </div>
+      <div class="card-body">
+        {% if razorpay_configured %}
+        <form class="js-razorpay-pay-form row g-2 align-items-end" data-target-type="booking" data-target-id="{{ booking.pk }}" data-default-amount="{{ booking.remaining_balance }}">
+          {% csrf_token %}
+          <div class="col-sm-6">
+            <label class="form-label small fw-semibold mb-1">Pay Full or Partial Advance (Rs.)</label>
+            <input type="number" step="0.01" min="1.00" max="{{ booking.remaining_balance }}" name="amount" class="form-control form-control-sm font-mono" value="{{ booking.remaining_balance }}" required>
+          </div>
+          <div class="col-sm-6">
+            <button type="submit" class="btn btn-primary btn-sm w-100"><i class="bi bi-shield-lock me-1"></i>Pay Now with Razorpay</button>
+          </div>
+        </form>
+        {% else %}
+        <div class="small text-muted">Online Razorpay gateway is not configured. Contact Accounts for manual advance payment.</div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card mb-3 overflow-hidden">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-map me-1 text-primary"></i>Live Shipment Map</span>
+        <span class="badge {{ freshness.badge_class }}">{{ freshness.label }}</span>
+      </div>
+      <div class="card-body p-0">
+        <div class="tms-map-wrap">
+          <div id="customerTrackMap" class="tms-map-container tms-map-container--sm" style="border-radius: 0 0 0.95rem 0.95rem;"></div>
         </div>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-header">Trip & Delivery Updates</div>
+      <div class="card-header">Trip Updates &amp; Delivery Confirmation</div>
       <div class="card-body">
         {% for t in trips %}
-          <div class="border rounded p-3 mb-2">
-            <div class="d-flex justify-content-between">
-              <strong>{{ t.trip_id }} ({{ t.vehicle.registration_number }})</strong>
+          <div class="border rounded-3 p-3 mb-2" style="background: var(--tms-surface-subtle);">
+            <div class="d-flex justify-content-between align-items-center">
+              <strong class="font-mono">{{ t.trip_id }} ({{ t.vehicle.registration_number }})</strong>
               <span class="badge bg-info-subtle text-info-emphasis">{{ t.get_status_display }}</span>
             </div>
-            <div class="small text-muted mt-1">{{ t.starting_location }} -> {{ t.destination }} | Distance: {{ t.total_distance }} KM</div>
-            {% if t.location_logs.all %}
-              <div class="mt-2 small">
-                <strong>Latest GPS Checkpoints:</strong>
-                {% for log in t.location_logs.all|slice:":3" %}
-                  <div>{{ log.recorded_at|date:"Y-m-d H:i" }} — ({{ log.latitude }}, {{ log.longitude }}) {{ log.location_note }}</div>
-                {% endfor %}
+            <div class="small text-muted mt-1">{{ t.starting_location }} &rarr; {{ t.destination }} | Distance: {{ t.total_distance }} KM</div>
+            {% if t.customer_confirmed %}
+              <div class="small text-success fw-semibold mt-1"><i class="bi bi-check-circle"></i> Confirmed by {{ t.confirmed_by_name }} at {{ t.confirmed_at|date:"Y-m-d H:i" }}</div>
+            {% endif %}
+            {% if t.delivery_proof or t.customer_signature %}
+              <div class="row g-2 mt-2">
+                {% if t.delivery_proof %}
+                  <div class="col-6"><div class="small fw-semibold">Delivery Proof</div><img src="{{ t.delivery_proof.url }}" class="img-fluid rounded border" style="max-height: 150px;"></div>
+                {% endif %}
+                {% if t.customer_signature %}
+                  <div class="col-6"><div class="small fw-semibold">Signature</div><img src="{{ t.customer_signature.url }}" class="img-fluid rounded border bg-white p-1" style="max-height: 150px;"></div>
+                {% endif %}
               </div>
             {% endif %}
           </div>
@@ -52,14 +146,71 @@
   </div>
 
   <div class="col-lg-4">
-    <div class="card text-center">
+    <div class="card text-center mb-3">
       <div class="card-header">QR Tracking Code</div>
       <div class="card-body">
-        <img src="{% url 'bookings:qr_code' booking.pk %}" alt="QR Code" class="img-fluid mb-2" style="max-width: 170px;">
-        <div class="small text-muted">Token: <code>{{ booking.tracking_token }}</code></div>
-        <a href="{% url 'bookings:track' booking.tracking_token %}" class="btn btn-outline-primary btn-sm mt-2">Open Public Tracker</a>
+        <div class="d-inline-block p-2 bg-white rounded-3 mb-2">
+          <img src="{% url 'bookings:qr_code' booking.pk %}" alt="QR Code" class="img-fluid" style="max-width: 170px;">
+        </div>
+        <div class="small text-muted mb-2">Token: <code>{{ booking.tracking_token }}</code></div>
+        <a href="{% url 'bookings:track' booking.tracking_token %}" class="btn btn-outline-primary btn-sm">Open Public Tracker</a>
       </div>
     </div>
+
+    {% if invoices %}
+    <div class="card mb-3">
+      <div class="card-header">Booking Invoices</div>
+      <ul class="list-group list-group-flush small">
+        {% for inv in invoices %}
+        <li class="list-group-item d-flex justify-content-between align-items-center">
+          <a href="{% url 'dashboard:customer_invoice_detail' inv.pk %}" class="fw-semibold font-mono text-decoration-none">{{ inv.invoice_number }}</a>
+          <a href="{% url 'dashboard:customer_invoice_detail' inv.pk %}?format=pdf" class="btn btn-outline-danger btn-sm py-0">PDF</a>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if booking_payments %}
+    <div class="card">
+      <div class="card-header">Booking Payments &amp; Receipts</div>
+      <ul class="list-group list-group-flush small">
+        {% for p in booking_payments %}
+        <li class="list-group-item d-flex justify-content-between align-items-center">
+          <div>
+            <div class="fw-semibold font-mono">{{ p.receipt_number }}</div>
+            <div class="text-muted">{{ p.get_payment_method_display }} — {{ p.get_status_display }}</div>
+          </div>
+          <div class="text-end">
+            <div class="fw-bold text-success font-mono">Rs.{{ p.amount }}</div>
+            <a href="{% url 'dashboard:customer_payment_receipt' p.pk %}?format=pdf" class="btn btn-outline-danger btn-sm py-0">PDF</a>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
   </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+{% if razorpay_configured %}
+  {% include 'partials/razorpay_checkout_modal.html' %}
+{% endif %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const pts = {{ gps_points_json|safe }};
+  if (window.SmartTMSMaps) {
+    window.SmartTMSMaps.initRouteMap('customerTrackMap', pts, {
+      pickupLat: '{{ booking.pickup_lat|default:"" }}',
+      pickupLng: '{{ booking.pickup_lng|default:"" }}',
+      pickupLabel: '{{ booking.pickup_address|escapejs }}',
+      deliveryLat: '{{ booking.delivery_lat|default:"" }}',
+      deliveryLng: '{{ booking.delivery_lng|default:"" }}',
+      deliveryLabel: '{{ booking.delivery_address|escapejs }}',
+    });
+  }
+});
+</script>
 {% endblock %}

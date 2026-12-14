@@ -49,6 +49,8 @@ class User(AbstractUser):
         blank=True,
         null=True,
     )
+    email_verified = models.BooleanField(default=False)
+    two_factor_enabled = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     objects = TMSUserManager()
@@ -174,3 +176,45 @@ class RolePermissionSetting(models.Model):
 
     def __str__(self):
         return f"{self.role} -> {self.module}"
+
+
+class OTPVerification(models.Model):
+    """Hashed, single-use, rate-limited OTP tokens for email verification, password reset & 2FA."""
+
+    class Purpose(models.TextChoices):
+        EMAIL_VERIFICATION = 'email_verification', 'Email Verification'
+        PASSWORD_RESET = 'password_reset', 'Password Reset'
+        LOGIN_2FA = 'login_2fa', 'Login Verification'
+        SENSITIVE_ACTION = 'sensitive_action', 'Sensitive Account Operation'
+
+    class Channel(models.TextChoices):
+        EMAIL = 'email', 'Email'
+        SMS = 'sms', 'SMS'
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='otp_verifications',
+    )
+    destination = models.CharField(max_length=150, db_index=True)
+    channel = models.CharField(max_length=10, choices=Channel.choices, default=Channel.EMAIL)
+    purpose = models.CharField(max_length=30, choices=Purpose.choices, db_index=True)
+    otp_hash = models.CharField(max_length=128)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    max_attempts = models.PositiveSmallIntegerField(default=5)
+    is_used = models.BooleanField(default=False, db_index=True)
+    is_invalidated = models.BooleanField(default=False, db_index=True)
+    expires_at = models.DateTimeField(db_index=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['destination', 'purpose', 'is_used', 'is_invalidated']),
+        ]
+
+    def __str__(self):
+        return f"OTP({self.purpose}) -> {self.destination}"

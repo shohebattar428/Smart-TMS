@@ -1,0 +1,7 @@
+{% extends 'emails/base_email.txt' %}
+{% block text_body %}Hello{% if recipient_name %} {{ recipient_name }}{% endif %},
+
+{{ title }}
+
+{{ message }}
+{% endblock %}

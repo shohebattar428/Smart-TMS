@@ -16,6 +16,8 @@
     <form method="post">
       {% csrf_token %}
       <input type="hidden" name="action" value="generate">
+      <input type="hidden" name="month" value="{{ month }}">
+      <input type="hidden" name="year" value="{{ year }}">
       <button type="submit" class="btn btn-primary btn-sm">Generate / Refresh Sheet</button>
     </form>
   </div>
@@ -32,7 +34,7 @@
           <td>{{ rec.present_days }}</td>
           <td>{{ rec.trips_completed }}</td>
           <td>Rs.{{ rec.gross_salary }}</td>
-          <td>Rs.{{ rec.advance_deducted|add:rec.other_deductions }}</td>
+          <td>Rs.{{ rec.total_deductions }}</td>
           <td class="fw-bold">Rs.{{ rec.net_payable }}</td>
           <td class="text-success">Rs.{{ rec.paid_amount }}</td>
           <td class="text-danger fw-semibold">Rs.{{ rec.balance_amount }}</td>

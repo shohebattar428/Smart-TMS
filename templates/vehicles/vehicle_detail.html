@@ -1,28 +1,30 @@
 {% extends 'base.html' %}
 {% block title %}{{ vehicle.registration_number }}{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="tms-page-header">
   <div>
-    <h4 class="fw-bold mb-0">{{ vehicle.registration_number }} — {{ vehicle.name }}</h4>
-    <span class="badge bg-primary">{{ vehicle.get_status_display }}</span>
-    <span class="badge bg-light text-dark border">{{ vehicle.get_ownership_type_display }}</span>
+    <h4 class="tms-page-title font-mono">{{ vehicle.registration_number }} — {{ vehicle.name }}</h4>
+    <div class="mt-1 d-flex gap-2">
+      <span class="badge bg-primary">{{ vehicle.get_status_display }}</span>
+      <span class="badge bg-light text-dark border">{{ vehicle.get_ownership_type_display }}</span>
+    </div>
   </div>
   <div class="d-flex gap-2">
-    <a href="{% url 'vehicles:edit' vehicle.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil"></i> Edit</a>
+    <a href="{% url 'vehicles:edit' vehicle.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil me-1"></i>Edit</a>
     <button type="button" class="btn btn-outline-danger btn-sm"
             data-confirm-url="{% url 'vehicles:delete' vehicle.pk %}"
             data-confirm-message="Delete vehicle {{ vehicle.registration_number }}?">
-      <i class="bi bi-trash"></i> Delete
+      <i class="bi bi-trash me-1"></i>Delete
     </button>
     <a href="{% url 'vehicles:list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
   </div>
 </div>
 
-<div class="row g-3 mb-3">
-  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Total Distance</div><div class="kpi-value">{{ total_km }} KM</div></div></div>
-  <div class="col-6 col-md-3"><div class="kpi-card kpi-success"><div class="kpi-label">Total Income</div><div class="kpi-value text-success">Rs.{{ total_income|floatformat:2 }}</div></div></div>
-  <div class="col-6 col-md-3"><div class="kpi-card kpi-danger"><div class="kpi-label">Total Expenses</div><div class="kpi-value text-danger">Rs.{{ total_expense|floatformat:2 }}</div></div></div>
-  <div class="col-6 col-md-3"><div class="kpi-card kpi-info"><div class="kpi-label">Net Profit / Mileage</div><div class="kpi-value">Rs.{{ net_profit|floatformat:2 }}</div><div class="small text-muted">{% if mileage %}{{ mileage }} km/L{% else %}N/A km/L{% endif %}</div></div></div>
+<div class="row g-3 mb-3 tms-stagger">
+  <div class="col-6 col-md-3"><div class="kpi-card"><div class="kpi-label">Total Distance</div><div class="kpi-value" data-countup="true">{{ total_km }} KM</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-success"><div class="kpi-label">Total Income</div><div class="kpi-value text-success" data-countup="true">Rs.{{ total_income|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-danger"><div class="kpi-label">Total Expenses</div><div class="kpi-value text-danger" data-countup="true">Rs.{{ total_expense|floatformat:2 }}</div></div></div>
+  <div class="col-6 col-md-3"><div class="kpi-card kpi-info"><div class="kpi-label">Net Profit / Mileage</div><div class="kpi-value" data-countup="true">Rs.{{ net_profit|floatformat:2 }}</div><div class="small text-muted">{% if mileage %}{{ mileage }} km/L{% else %}N/A km/L{% endif %}</div></div></div>
 </div>
 
 {% if expiring_docs %}

@@ -1,0 +1,318 @@
+{% extends 'website/base_public.html' %}
+{% load static %}
+{% block content %}
+<!-- Hero Section -->
+<section class="tms-hero">
+  <div class="container">
+    <div class="row g-4 g-lg-5 align-items-center">
+      <div class="col-lg-6">
+        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-3 py-2 mb-3">
+          <span class="tms-live-dot me-2"></span>{{ site.hero_badge }}
+        </span>
+        <h1 class="tms-hero-display mb-3">
+          {{ site.hero_title }}
+        </h1>
+        <p class="lead mb-4" style="opacity: 0.85; font-size: 1.06rem; line-height: 1.65;">
+          {{ site.hero_subtitle }}
+        </p>
+
+        <div class="d-flex flex-wrap gap-2 gap-sm-3 mb-4">
+          <a href="{% url 'website:request_quote' %}" class="btn btn-primary btn-lg px-4 fw-semibold">
+            <i class="bi bi-file-earmark-plus me-1"></i> {{ site.hero_cta_text|default:"Get a Quote" }}
+          </a>
+          <a href="{% url 'website:track' %}" class="btn btn-outline-info btn-lg px-4 fw-semibold">
+            <i class="bi bi-geo-alt me-1"></i> Track Shipment
+          </a>
+          <a href="{% url 'website:services' %}" class="btn btn-outline-secondary btn-lg px-4">
+            Explore Services
+          </a>
+        </div>
+
+        <!-- Inline Quick Shipment Tracking Lookup -->
+        <form action="{% url 'website:track' %}" method="get" class="tms-quick-track-bar d-flex flex-column flex-sm-row gap-2">
+          <div class="input-group">
+            <span class="input-group-text bg-transparent border-0 text-info"><i class="bi bi-qr-code-scan"></i></span>
+            <input type="text" name="token" class="form-control border-0 bg-transparent shadow-none" placeholder="Enter Booking Tracking Token..." aria-label="Enter Booking Tracking Token" required minlength="8">
+          </div>
+          <button type="submit" class="btn btn-primary px-4 text-nowrap fw-semibold">Track Now</button>
+        </form>
+      </div>
+
+      <div class="col-lg-6">
+        <div class="tms-hero-media tms-reveal">
+          {% if site.hero_image %}
+            <img src="{{ site.hero_image.url }}" alt="{{ site.company_name }} commercial transport fleet">
+          {% else %}
+            <img src="{% static 'images/website/hero-fleet.jpg' %}" alt="Smart-TMS commercial logistics fleet on open highway">
+          {% endif %}
+          <div class="tms-hero-float-card d-flex justify-content-between align-items-center gap-3">
+            <div>
+              <div class="small fw-bold text-white"><i class="bi bi-shield-check text-info me-1"></i>Structured Dispatch &amp; Billing</div>
+              <div style="font-size: 0.78rem; color: #cbd5e1;">Quote Review &bull; Dispatch &bull; GPS Telemetry &bull; POD &bull; GST Invoices</div>
+            </div>
+            <a href="{% url 'public_register' %}" class="btn btn-sm btn-info text-dark fw-bold text-nowrap">Customer Portal</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+{% if site.show_demo_metrics %}
+<!-- Configurable Benchmarks / Metrics Strip -->
+<section class="py-4 border-bottom" style="background: var(--tms-surface-solid);">
+  <div class="container">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <span class="small text-muted fw-semibold text-uppercase" style="letter-spacing: 0.06em;">Platform Benchmarks</span>
+      <span class="badge bg-secondary-subtle text-secondary">Configurable Demo Overview</span>
+    </div>
+    <div class="row g-3 text-center text-md-start">
+      <div class="col-6 col-md-3">
+        <div class="p-3 rounded-3 border h-100" style="background: var(--tms-surface-subtle);">
+          <div class="fs-3 fw-extrabold font-mono text-primary">{{ site.stat_1_value }}</div>
+          <div class="small text-muted fw-medium">{{ site.stat_1_label }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="p-3 rounded-3 border h-100" style="background: var(--tms-surface-subtle);">
+          <div class="fs-3 fw-extrabold font-mono text-primary">{{ site.stat_2_value }}</div>
+          <div class="small text-muted fw-medium">{{ site.stat_2_label }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="p-3 rounded-3 border h-100" style="background: var(--tms-surface-subtle);">
+          <div class="fs-3 fw-extrabold font-mono text-primary">{{ site.stat_3_value }}</div>
+          <div class="small text-muted fw-medium">{{ site.stat_3_label }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="p-3 rounded-3 border h-100" style="background: var(--tms-surface-subtle);">
+          <div class="fs-3 fw-extrabold font-mono text-primary">{{ site.stat_4_value }}</div>
+          <div class="small text-muted fw-medium">{{ site.stat_4_label }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<!-- Services Overview -->
+<section class="tms-pub-section">
+  <div class="container">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+      <div>
+        <span class="tms-section-eyebrow"><i class="bi bi-layers"></i>Core Transportation Solutions</span>
+        <h2 class="fw-bold mb-1">Commercial Freight &amp; Logistics Services</h2>
+        <p class="text-muted mb-0">Flexible vehicle allocation and end-to-end operational control for every cargo profile.</p>
+      </div>
+      <a href="{% url 'website:services' %}" class="btn btn-outline-primary btn-sm text-nowrap">View All Services <i class="bi bi-arrow-right ms-1"></i></a>
+    </div>
+
+    <div class="row g-4">
+      {% for svc in services %}
+      <div class="col-md-6 col-lg-4 tms-reveal">
+        <div class="tms-feature-card d-flex flex-column">
+          <div class="tms-icon-pill mb-3"><i class="bi {{ svc.icon_class }}"></i></div>
+          <h5 class="fw-bold mb-2">{{ svc.title }}</h5>
+          <p class="small text-muted flex-grow-1 mb-3">{{ svc.short_description }}</p>
+          <div class="d-flex gap-2 pt-2 border-top">
+            <a href="{% url 'website:service_detail' svc.slug %}" class="btn btn-sm btn-outline-secondary flex-fill">Details</a>
+            <a href="{% url 'website:request_quote' %}?service={{ svc.title|urlencode }}&vehicle_type={{ svc.vehicle_type_hint }}" class="btn btn-sm btn-primary flex-fill">Request Quote</a>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- Why Choose Us & Transportation Process -->
+<section class="tms-pub-section-alt">
+  <div class="container">
+    <div class="row g-5 align-items-center">
+      <div class="col-lg-5 tms-reveal">
+        <span class="tms-section-eyebrow"><i class="bi bi-shield-check"></i>Why Smart-TMS</span>
+        <h2 class="fw-bold mb-3">{{ site.why_choose_title }}</h2>
+        <p class="text-muted mb-4">{{ site.why_choose_intro }}</p>
+        <div class="d-flex flex-column gap-3 mb-4">
+          <div class="d-flex gap-3 align-items-start">
+            <span class="tms-icon-pill flex-shrink-0" style="width:40px;height:40px;font-size:1rem;"><i class="bi bi-check2-circle"></i></span>
+            <div>
+              <div class="fw-semibold">Verified Dispatch &amp; Conflict Prevention</div>
+              <div class="small text-muted">Vehicles and drivers are validated for availability and statutory compliance prior to assignment.</div>
+            </div>
+          </div>
+          <div class="d-flex gap-3 align-items-start">
+            <span class="tms-icon-pill flex-shrink-0" style="width:40px;height:40px;font-size:1rem;"><i class="bi bi-broadcast"></i></span>
+            <div>
+              <div class="fw-semibold">Honest GPS Visibility &amp; Customer Portal</div>
+              <div class="small text-muted">Shareable token-protected tracking plus full customer history, PDF invoices, and POD access.</div>
+            </div>
+          </div>
+          <div class="d-flex gap-3 align-items-start">
+            <span class="tms-icon-pill flex-shrink-0" style="width:40px;height:40px;font-size:1rem;"><i class="bi bi-file-earmark-check"></i></span>
+            <div>
+              <div class="fw-semibold">Transparent Billing &amp; Audit Trail</div>
+              <div class="small text-muted">Clear freight pricing, advance tracking, payment receipts, and multi-branch organization isolation.</div>
+            </div>
+          </div>
+        </div>
+        <a href="{% url 'website:why_choose_us' %}" class="btn btn-outline-primary">Explore Operational Standards</a>
+      </div>
+
+      <div class="col-lg-7 tms-reveal">
+        <div class="row g-3">
+          <div class="col-sm-6">
+            <div class="tms-feature-card">
+              <div class="tms-step-num mb-3">01</div>
+              <h6 class="fw-bold">Submit Quote Request</h6>
+              <p class="small text-muted mb-0">Provide route, goods weight, preferred vehicle class, and pickup schedule in minutes.</p>
+            </div>
+          </div>
+          <div class="col-sm-6">
+            <div class="tms-feature-card">
+              <div class="tms-step-num mb-3">02</div>
+              <h6 class="fw-bold">Dispatch Review &amp; Approval</h6>
+              <p class="small text-muted mb-0">Operations specialists verify route capacity, prepare pricing, and convert approved quotes to bookings.</p>
+            </div>
+          </div>
+          <div class="col-sm-6">
+            <div class="tms-feature-card">
+              <div class="tms-step-num mb-3">03</div>
+              <h6 class="fw-bold">Controlled Transit &amp; Tracking</h6>
+              <p class="small text-muted mb-0">Track progress milestones cleanly via your secure token or authenticated Customer Portal.</p>
+            </div>
+          </div>
+          <div class="col-sm-6">
+            <div class="tms-feature-card">
+              <div class="tms-step-num mb-3">04</div>
+              <h6 class="fw-bold">Delivery Proof &amp; Invoicing</h6>
+              <p class="small text-muted mb-0">Receive delivery confirmation, digital signature/POD records, GST invoices, and verified payment receipts.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Fleet Overview -->
+<section class="tms-pub-section">
+  <div class="container">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+      <div>
+        <span class="tms-section-eyebrow"><i class="bi bi-truck"></i>Vehicle Categories</span>
+        <h2 class="fw-bold mb-1">Right-Sized Fleet Capabilities</h2>
+        <p class="text-muted mb-0">Public vehicle categories matched to your tonnage, body configuration, and route distance.</p>
+      </div>
+      <a href="{% url 'website:fleet' %}" class="btn btn-outline-primary btn-sm text-nowrap">Explore Fleet Guide <i class="bi bi-arrow-right ms-1"></i></a>
+    </div>
+
+    <div class="row g-4 align-items-stretch">
+      <div class="col-lg-5 tms-reveal">
+        <div class="tms-hero-media h-100">
+          <img src="{% static 'images/website/fleet-showcase.jpg' %}" alt="Smart-TMS commercial fleet vehicle lineup" style="height: 100%; min-height: 280px;">
+        </div>
+      </div>
+      <div class="col-lg-7">
+        <div class="row g-3 h-100">
+          {% for cat in fleet_categories|slice:":4" %}
+          <div class="col-sm-6 tms-reveal">
+            <div class="tms-feature-card d-flex flex-column justify-content-between">
+              <div>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <span class="badge bg-info-subtle text-info-emphasis">{{ cat.get_vehicle_type_display }}</span>
+                  <span class="font-mono small fw-bold text-primary">{{ cat.capacity_range }}</span>
+                </div>
+                <h6 class="fw-bold mb-1">{{ cat.title }}</h6>
+                <p class="small text-muted mb-2">{{ cat.suitable_cargo }}</p>
+              </div>
+              <a href="{% url 'website:request_quote' %}?vehicle_type={{ cat.vehicle_type }}" class="small fw-semibold text-decoration-none">Request This Class <i class="bi bi-arrow-right"></i></a>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Testimonials & FAQs -->
+<section class="tms-pub-section-alt">
+  <div class="container">
+    {% if testimonials %}
+    <div class="mb-5">
+      <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+          <span class="tms-section-eyebrow"><i class="bi bi-chat-quote"></i>Client Perspective</span>
+          <h2 class="fw-bold mb-0">Operational Feedback</h2>
+        </div>
+        <span class="badge bg-secondary-subtle text-secondary">Configurable Demo Testimonials</span>
+      </div>
+      <div class="row g-4">
+        {% for t in testimonials %}
+        <div class="col-md-4 tms-reveal">
+          <div class="tms-feature-card d-flex flex-column justify-content-between">
+            <div>
+              <div class="text-warning small mb-2">
+                <i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i>
+              </div>
+              <p class="small mb-3" style="line-height: 1.65;">"{{ t.quote }}"</p>
+            </div>
+            <div class="pt-2 border-top d-flex justify-content-between align-items-center">
+              <div>
+                <div class="fw-semibold small">{{ t.client_name }}</div>
+                <div class="text-muted" style="font-size: 0.76rem;">{{ t.company_role }}</div>
+              </div>
+              {% if t.is_demo_sample %}<span class="badge bg-secondary-subtle text-secondary">Demo</span>{% endif %}
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="row g-4 align-items-start">
+      <div class="col-lg-5 tms-reveal">
+        <span class="tms-section-eyebrow"><i class="bi bi-question-circle"></i>Common Questions</span>
+        <h3 class="fw-bold mb-2">Frequently Asked Questions</h3>
+        <p class="text-muted small mb-3">Quick answers on quotes, shipment tracking tokens, invoices, and customer portal accounts.</p>
+        <a href="{% url 'website:faqs' %}" class="btn btn-outline-primary btn-sm">Browse Searchable FAQs</a>
+      </div>
+      <div class="col-lg-7 tms-reveal">
+        <div class="accordion" id="homeFaqAccordion">
+          {% for f in faqs %}
+          <div class="accordion-item bg-transparent border mb-2 rounded-3 overflow-hidden">
+            <h2 class="accordion-header">
+              <button class="accordion-button {% if not forloop.first %}collapsed{% endif %} bg-transparent fw-semibold small" type="button" data-bs-toggle="collapse" data-bs-target="#faqItem{{ f.pk }}">
+                {{ f.question }}
+              </button>
+            </h2>
+            <div id="faqItem{{ f.pk }}" class="accordion-collapse collapse {% if forloop.first %}show{% endif %}" data-bs-parent="#homeFaqAccordion">
+              <div class="accordion-body small text-muted pt-0">{{ f.answer }}</div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Final Call to Action -->
+<section class="tms-pub-section">
+  <div class="container">
+    <div class="tms-cta-box text-center text-lg-start d-flex flex-column flex-lg-row justify-content-between align-items-center gap-4">
+      <div>
+        <h2 class="fw-bold mb-2">{{ site.cta_title }}</h2>
+        <p class="mb-0 text-light opacity-75" style="max-width: 640px;">{{ site.cta_subtitle }}</p>
+      </div>
+      <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+        <a href="{% url 'website:request_quote' %}" class="btn btn-info text-dark btn-lg fw-bold px-4">{{ site.cta_button_text|default:"Get a Transport Quote" }}</a>
+        <a href="{% url 'website:contact' %}" class="btn btn-outline-light btn-lg px-4">Contact Team</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -65,7 +65,7 @@
             <tr>
               <td><a href="{% url 'finance:payment_receipt' p.pk %}">{{ p.receipt_number }}</a></td>
               <td>{{ p.payment_date }}</td>
-              <td>{{ p.get_payment_method_display }}</td>
+              <td>{{ p.get_payment_method_display }}{% if p.gateway_payment_id %}<div class="text-muted font-mono" style="font-size: 0.7rem;">{{ p.gateway_payment_id }}</div>{% endif %}</td>
               <td class="fw-bold">Rs.{{ p.amount }}</td>
               <td><span class="badge bg-secondary-subtle text-dark">{{ p.get_status_display }}</span></td>
               <td>

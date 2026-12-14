@@ -1,3 +1,5 @@
+import io
+from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 
@@ -116,3 +118,52 @@ class AuthenticationAndRBACTests(TestCase):
         self.assertEqual(resp.status_code, 404)
         resp_list = self.client.get(reverse('vehicles:list'))
         self.assertNotContains(resp_list, 'MH01BB9999')
+
+    def test_login_blocks_open_redirect(self):
+        resp = self.client.post(f"{reverse('accounts:login')}?next=//evil.example.com", {
+            'username': 'admin_a',
+            'password': 'Password@123',
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp['Location'], reverse('dashboard:home'))
+
+    def test_inactive_user_cannot_log_in_and_gets_deactivated_notice(self):
+        inactive = User.objects.create_user(
+            username='inactive_a', password='Password@123', role=User.Role.ACCOUNTANT,
+            organization=self.org_a, is_active=False,
+        )
+        resp = self.client.post(reverse('accounts:login'), {
+            'username': inactive.username,
+            'password': 'Password@123',
+        }, follow=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.wsgi_request.user.is_authenticated)
+        self.assertContains(resp, 'deactivated')
+
+    def test_seed_demo_data_idempotent_and_preserves_existing_records(self):
+        out1 = io.StringIO()
+        call_command(
+            'seed_demo_data',
+            password='TestDemoPassword@1',
+            force_dev=True,
+            no_credentials_file=True,
+            stdout=out1,
+        )
+        self.assertIn('Created:', out1.getvalue())
+        self.assertTrue(User.objects.filter(username='sa1', is_active=True, is_superuser=True).exists())
+        self.assertTrue(Organization.objects.filter(code='ALPHA').exists())
+        self.assertTrue(User.objects.filter(username='demo_admin_apex', organization__code='DEMO-APEX').exists())
+
+        out2 = io.StringIO()
+        call_command(
+            'seed_demo_data',
+            password='TestDemoPassword@1',
+            force_dev=True,
+            no_credentials_file=True,
+            stdout=out2,
+        )
+        self.assertIn('Created: 0 | Reused existing:', out2.getvalue())
+
+        out_sum = io.StringIO()
+        call_command('seed_demo_data', summary=True, stdout=out_sum)
+        self.assertIn('demo_cust_rel', out_sum.getvalue())

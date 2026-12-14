@@ -163,14 +163,37 @@ class Trip(models.Model):
 class TripLocationLog(models.Model):
     """Real GPS location logs submitted for a trip (never fabricated)."""
 
+    class Source(models.TextChoices):
+        MANUAL = 'manual', 'Manual Update'
+        DRIVER_PORTAL = 'driver_portal', 'Driver Portal'
+        GPS_DEVICE = 'gps_device', 'GPS Hardware Device'
+        API = 'api', 'External API'
+
     trip = models.ForeignKey(
         Trip,
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='location_logs',
+    )
+    vehicle = models.ForeignKey(
+        'vehicles.Vehicle',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name='location_logs',
     )
     latitude = models.DecimalField(max_digits=9, decimal_places=6)
     longitude = models.DecimalField(max_digits=9, decimal_places=6)
     speed_kmh = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    heading_deg = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    odometer_km = models.PositiveIntegerField(null=True, blank=True)
+    source = models.CharField(
+        max_length=20,
+        choices=Source.choices,
+        default=Source.MANUAL,
+        db_index=True,
+    )
     location_note = models.CharField(max_length=255, blank=True)
     recorded_by = models.ForeignKey(
         'accounts.User',
@@ -184,5 +207,30 @@ class TripLocationLog(models.Model):
     class Meta:
         ordering = ['-recorded_at']
 
+    def save(self, *args, **kwargs):
+        if self.trip_id and not self.vehicle_id:
+            self.vehicle_id = self.trip.vehicle_id
+        super().save(*args, **kwargs)
+
     def __str__(self):
-        return f"{self.trip.trip_id} @ ({self.latitude}, {self.longitude})"
+        ref = self.trip.trip_id if self.trip_id else (self.vehicle.registration_number if self.vehicle_id else 'Unassigned')
+        return f"{ref} @ ({self.latitude}, {self.longitude})"
+
+
+class VehicleGPSTracker(models.Model):
+    """Registered GPS tracking device mapping for authenticated telemetry ingestion."""
+
+    vehicle = models.OneToOneField(
+        'vehicles.Vehicle',
+        on_delete=models.CASCADE,
+        related_name='gps_tracker',
+    )
+    device_id = models.CharField(max_length=80, unique=True, db_index=True)
+    device_name = models.CharField(max_length=120, blank=True)
+    api_key_hash = models.CharField(max_length=64)
+    is_active = models.BooleanField(default=True, db_index=True)
+    last_ping_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.device_id} -> {self.vehicle.registration_number}"

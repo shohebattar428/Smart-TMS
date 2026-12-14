@@ -14,6 +14,7 @@ def tms_context(request):
         'google_maps_enabled': bool(settings.GOOGLE_MAPS_API_KEY),
         'google_maps_api_key': settings.GOOGLE_MAPS_API_KEY,
         'razorpay_enabled': bool(settings.RAZORPAY_KEY_ID and settings.RAZORPAY_KEY_SECRET),
+        'gemini_enabled': bool(settings.GEMINI_API_KEY),
     }
     if not getattr(request, 'user', None) or not request.user.is_authenticated:
         return context

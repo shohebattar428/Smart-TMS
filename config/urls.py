@@ -3,8 +3,13 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
+from accounts import views as accounts_views
+
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('login/', accounts_views.login_view, name='public_login'),
+    path('register/', accounts_views.register_view, name='public_register'),
+    path('', include('website.urls')),
     path('', include('dashboard.urls')),
     path('accounts/', include('accounts.urls')),
     path('organizations/', include('organizations.urls')),
@@ -19,6 +24,7 @@ urlpatterns = [
     path('finance/', include('finance.urls')),
     path('notifications/', include('notifications.urls')),
     path('reports/', include('reports.urls')),
+    path('assistant/', include('assistant.urls')),
 ]
 
 if settings.DEBUG:

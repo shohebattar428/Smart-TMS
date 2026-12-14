@@ -17,6 +17,7 @@ from accounts.permissions import (
 from accounts.utils import (
     ALLOWED_DOCUMENT_EXTENSIONS,
     log_activity,
+    parse_date_safe,
     parse_decimal,
     validate_uploaded_file,
 )
@@ -38,6 +39,8 @@ def expense_list(request):
     trip_id = request.GET.get('trip', '').strip()
     date_from = request.GET.get('date_from', '').strip()
     date_to = request.GET.get('date_to', '').strip()
+    df_parsed = parse_date_safe(date_from)
+    dt_parsed = parse_date_safe(date_to)
 
     if q:
         qs = qs.filter(
@@ -52,10 +55,10 @@ def expense_list(request):
         qs = qs.filter(vehicle_id=vehicle_id)
     if trip_id:
         qs = qs.filter(trip_id=trip_id)
-    if date_from:
-        qs = qs.filter(expense_date__gte=date_from)
-    if date_to:
-        qs = qs.filter(expense_date__lte=date_to)
+    if df_parsed:
+        qs = qs.filter(expense_date__gte=df_parsed)
+    if dt_parsed:
+        qs = qs.filter(expense_date__lte=dt_parsed)
 
     total_amount = qs.aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
     paginator = Paginator(qs, 20)
@@ -197,6 +200,7 @@ def expense_edit(request, pk):
         'branches': branches,
         'category_choices': Expense.Category.choices,
         'payment_methods': Expense.PaymentMethod.choices,
+        'today': timezone.localdate().isoformat(),
     })
 
 

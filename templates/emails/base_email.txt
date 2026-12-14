@@ -1,0 +1,11 @@
+Smart-TMS Fleet OS{% if organization_name %} — {{ organization_name }}{% endif %}
+============================================================
+
+{% block text_body %}{% endblock %}{% if details %}
+Details:
+{% for k, v in details %}- {{ k }}: {{ v }}
+{% endfor %}{% endif %}{% if action_url %}
+Open: {{ action_url }}
+{% endif %}
+------------------------------------------------------------
+Automated message from Smart-TMS. Never share OTPs or credentials.

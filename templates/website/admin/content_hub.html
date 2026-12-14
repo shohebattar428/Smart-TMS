@@ -1,0 +1,284 @@
+{% extends 'base.html' %}
+{% block title %}Website CMS{% endblock %}
+{% block content %}
+<div class="tms-page-header">
+  <div>
+    <h4 class="tms-page-title"><i class="bi bi-pencil-square text-primary"></i>Website Content Management</h4>
+    <p class="text-muted small mb-0">Manage public Services, Fleet Categories, FAQs, Testimonials, and Blog Posts.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'website:admin_settings' %}" class="btn btn-outline-secondary btn-sm">Website Settings</a>
+    <a href="{% url 'website:home' %}" target="_blank" class="btn btn-outline-info btn-sm">Preview Public Site</a>
+  </div>
+</div>
+
+<!-- Tabs -->
+<ul class="nav nav-pills mb-4 gap-2">
+  <li class="nav-item"><a class="nav-link {% if active_tab == 'services' %}active{% endif %}" href="?tab=services">Services ({{ services.count }})</a></li>
+  <li class="nav-item"><a class="nav-link {% if active_tab == 'fleet' %}active{% endif %}" href="?tab=fleet">Fleet Categories ({{ fleet_categories.count }})</a></li>
+  <li class="nav-item"><a class="nav-link {% if active_tab == 'faqs' %}active{% endif %}" href="?tab=faqs">FAQs ({{ faqs.count }})</a></li>
+  <li class="nav-item"><a class="nav-link {% if active_tab == 'testimonials' %}active{% endif %}" href="?tab=testimonials">Testimonials ({{ testimonials.count }})</a></li>
+  <li class="nav-item"><a class="nav-link {% if active_tab == 'blog' %}active{% endif %}" href="?tab=blog">Blog Posts ({{ blog_posts.count }})</a></li>
+</ul>
+
+{% if active_tab == 'services' %}
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header fw-semibold">Add Transport Service</div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data" data-loading="true">
+          {% csrf_token %}
+          <input type="hidden" name="item_type" value="service">
+          <div class="mb-2"><label class="form-label small fw-semibold">Title *</label><input type="text" name="title" class="form-control form-control-sm" required></div>
+          <div class="row g-2 mb-2">
+            <div class="col-6"><label class="form-label small fw-semibold">Bootstrap Icon</label><input type="text" name="icon_class" value="bi-truck" class="form-control form-control-sm"></div>
+            <div class="col-6"><label class="form-label small fw-semibold">Vehicle Hint</label><select name="vehicle_type_hint" class="form-select form-select-sm">{% for v, l in vehicle_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+          </div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Short Description *</label><textarea name="short_description" rows="2" class="form-control form-control-sm" required></textarea></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Full Description</label><textarea name="full_description" rows="3" class="form-control form-control-sm"></textarea></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Highlights (1 per line)</label><textarea name="highlights" rows="2" class="form-control form-control-sm"></textarea></div>
+          <div class="row g-2 mb-2">
+            <div class="col-6"><label class="form-label small fw-semibold">Order</label><input type="number" name="display_order" value="0" class="form-control form-control-sm"></div>
+            <div class="col-6"><label class="form-label small fw-semibold">Image (Optional)</label><input type="file" name="image" accept=".jpg,.jpeg,.png,.webp" class="form-control form-control-sm"></div>
+          </div>
+          <div class="d-flex gap-3 mb-3">
+            <div class="form-check"><input class="form-check-input" type="checkbox" name="is_featured" checked id="sfNew"><label class="form-check-label small" for="sfNew">Featured</label></div>
+            <div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" checked id="saNew"><label class="form-check-label small" for="saNew">Active</label></div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Add Service</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header fw-semibold">Existing Services</div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead><tr><th>Service</th><th>Class</th><th>Order</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            {% for s in services %}
+            <tr>
+              <td class="small"><strong>{{ s.title }}</strong><div class="text-muted" style="font-size:0.74rem;">{{ s.short_description|truncatechars:60 }}</div></td>
+              <td class="small">{{ s.get_vehicle_type_hint_display }}</td>
+              <td class="small">{{ s.display_order }}</td>
+              <td>{% if s.is_active %}<span class="badge bg-success-subtle text-success">Active</span>{% else %}<span class="badge bg-secondary-subtle text-secondary">Hidden</span>{% endif %}</td>
+              <td>
+                <form method="post" class="m-0" onsubmit="return confirm('Delete service {{ s.title }}?');">
+                  {% csrf_token %}<input type="hidden" name="item_type" value="service"><input type="hidden" name="action" value="delete"><input type="hidden" name="item_id" value="{{ s.pk }}">
+                  <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i></button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% elif active_tab == 'fleet' %}
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header fw-semibold">Add Public Fleet Category</div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data" data-loading="true">
+          {% csrf_token %}
+          <input type="hidden" name="item_type" value="fleet">
+          <div class="mb-2"><label class="form-label small fw-semibold">Category Title *</label><input type="text" name="title" class="form-control form-control-sm" required></div>
+          <div class="row g-2 mb-2">
+            <div class="col-6"><label class="form-label small fw-semibold">Vehicle Type</label><select name="vehicle_type" class="form-select form-select-sm">{% for v, l in vehicle_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+            <div class="col-6"><label class="form-label small fw-semibold">Capacity Range *</label><input type="text" name="capacity_range" class="form-control form-control-sm" placeholder="10 - 20 Tons" required></div>
+          </div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Body / Dimensions</label><input type="text" name="dimensions_info" class="form-control form-control-sm"></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Suitable Cargo *</label><input type="text" name="suitable_cargo" class="form-control form-control-sm" required></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Public Description *</label><textarea name="description" rows="2" class="form-control form-control-sm" required></textarea></div>
+          <div class="row g-2 mb-2">
+            <div class="col-6"><label class="form-label small fw-semibold">Order</label><input type="number" name="display_order" value="0" class="form-control form-control-sm"></div>
+            <div class="col-6"><label class="form-label small fw-semibold">Image</label><input type="file" name="image" accept=".jpg,.jpeg,.png,.webp" class="form-control form-control-sm"></div>
+          </div>
+          <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="is_active" checked id="faNew"><label class="form-check-label small" for="faNew">Active</label></div>
+          <button type="submit" class="btn btn-primary btn-sm">Add Fleet Category</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header fw-semibold">Public Fleet Categories</div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead><tr><th>Category</th><th>Capacity</th><th>Cargo</th><th>Action</th></tr></thead>
+          <tbody>
+            {% for f in fleet_categories %}
+            <tr>
+              <td class="small"><strong>{{ f.title }}</strong><div class="text-muted">{{ f.get_vehicle_type_display }}</div></td>
+              <td class="small font-mono">{{ f.capacity_range }}</td>
+              <td class="small">{{ f.suitable_cargo|truncatechars:42 }}</td>
+              <td>
+                <form method="post" class="m-0" onsubmit="return confirm('Delete category?');">
+                  {% csrf_token %}<input type="hidden" name="item_type" value="fleet"><input type="hidden" name="action" value="delete"><input type="hidden" name="item_id" value="{{ f.pk }}">
+                  <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i></button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% elif active_tab == 'faqs' %}
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header fw-semibold">Add FAQ</div>
+      <div class="card-body">
+        <form method="post" data-loading="true">
+          {% csrf_token %}
+          <input type="hidden" name="item_type" value="faq">
+          <div class="mb-2"><label class="form-label small fw-semibold">Category</label><select name="category" class="form-select form-select-sm">{% for v, l in faq_categories %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Question *</label><input type="text" name="question" class="form-control form-control-sm" required></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Answer *</label><textarea name="answer" rows="3" class="form-control form-control-sm" required></textarea></div>
+          <div class="row g-2 mb-3">
+            <div class="col-4"><label class="form-label small fw-semibold">Order</label><input type="number" name="display_order" value="0" class="form-control form-control-sm"></div>
+            <div class="col-4 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_featured" checked id="ffNew"><label class="form-check-label small" for="ffNew">Home</label></div></div>
+            <div class="col-4 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" checked id="faqANew"><label class="form-check-label small" for="faqANew">Active</label></div></div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Add FAQ</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header fw-semibold">FAQs List</div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead><tr><th>Question</th><th>Category</th><th>Action</th></tr></thead>
+          <tbody>
+            {% for fq in faqs %}
+            <tr>
+              <td class="small"><strong>{{ fq.question }}</strong><div class="text-muted" style="font-size:0.74rem;">{{ fq.answer|truncatechars:70 }}</div></td>
+              <td class="small">{{ fq.get_category_display }}</td>
+              <td>
+                <form method="post" class="m-0" onsubmit="return confirm('Delete FAQ?');">
+                  {% csrf_token %}<input type="hidden" name="item_type" value="faq"><input type="hidden" name="action" value="delete"><input type="hidden" name="item_id" value="{{ fq.pk }}">
+                  <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i></button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% elif active_tab == 'testimonials' %}
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header fw-semibold">Add Testimonial</div>
+      <div class="card-body">
+        <form method="post" data-loading="true">
+          {% csrf_token %}
+          <input type="hidden" name="item_type" value="testimonial">
+          <div class="mb-2"><label class="form-label small fw-semibold">Client Name *</label><input type="text" name="client_name" class="form-control form-control-sm" required></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Role / Company</label><input type="text" name="company_role" class="form-control form-control-sm"></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Quote *</label><textarea name="quote" rows="3" class="form-control form-control-sm" required></textarea></div>
+          <div class="row g-2 mb-3">
+            <div class="col-4"><label class="form-label small fw-semibold">Rating</label><input type="number" name="rating" min="1" max="5" value="5" class="form-control form-control-sm"></div>
+            <div class="col-4 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_demo_sample" id="tDemo"><label class="form-check-label small" for="tDemo">Demo Flag</label></div></div>
+            <div class="col-4 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" checked id="tAct"><label class="form-check-label small" for="tAct">Active</label></div></div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Add Testimonial</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header fw-semibold">Configured Testimonials</div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead><tr><th>Client</th><th>Quote</th><th>Type</th><th>Action</th></tr></thead>
+          <tbody>
+            {% for t in testimonials %}
+            <tr>
+              <td class="small"><strong>{{ t.client_name }}</strong><div class="text-muted">{{ t.company_role }}</div></td>
+              <td class="small">{{ t.quote|truncatechars:65 }}</td>
+              <td>{% if t.is_demo_sample %}<span class="badge bg-secondary-subtle text-secondary">Demo</span>{% else %}<span class="badge bg-success-subtle text-success">Verified</span>{% endif %}</td>
+              <td>
+                <form method="post" class="m-0" onsubmit="return confirm('Delete testimonial?');">
+                  {% csrf_token %}<input type="hidden" name="item_type" value="testimonial"><input type="hidden" name="action" value="delete"><input type="hidden" name="item_id" value="{{ t.pk }}">
+                  <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i></button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% elif active_tab == 'blog' %}
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card">
+      <div class="card-header fw-semibold">Publish / Draft Article</div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data" data-loading="true">
+          {% csrf_token %}
+          <input type="hidden" name="item_type" value="blog">
+          <div class="mb-2"><label class="form-label small fw-semibold">Title *</label><input type="text" name="title" class="form-control form-control-sm" required></div>
+          <div class="row g-2 mb-2">
+            <div class="col-6"><label class="form-label small fw-semibold">Category</label><input type="text" name="category" value="Logistics Insights" class="form-control form-control-sm"></div>
+            <div class="col-6"><label class="form-label small fw-semibold">Status</label><select name="status" class="form-select form-select-sm">{% for v, l in blog_statuses %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+          </div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Excerpt *</label><textarea name="excerpt" rows="2" maxlength="360" class="form-control form-control-sm" required></textarea></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Body Content *</label><textarea name="content" rows="4" class="form-control form-control-sm" required></textarea></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">Featured Image</label><input type="file" name="featured_image" accept=".jpg,.jpeg,.png,.webp" class="form-control form-control-sm"></div>
+          <div class="mb-2"><label class="form-label small fw-semibold">SEO Meta Title</label><input type="text" name="meta_title" class="form-control form-control-sm"></div>
+          <div class="mb-3"><label class="form-label small fw-semibold">SEO Meta Description</label><input type="text" name="meta_description" class="form-control form-control-sm"></div>
+          <button type="submit" class="btn btn-primary btn-sm">Save Article</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card">
+      <div class="card-header fw-semibold">Articles</div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead><tr><th>Title</th><th>Category</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            {% for p in blog_posts %}
+            <tr>
+              <td class="small"><strong>{{ p.title }}</strong><div class="text-muted" style="font-size:0.74rem;">/{{ p.slug }}/</div></td>
+              <td class="small">{{ p.category }}</td>
+              <td>{% if p.status == 'published' %}<span class="badge bg-success-subtle text-success">Published</span>{% else %}<span class="badge bg-warning-subtle text-warning-emphasis">Draft</span>{% endif %}</td>
+              <td>
+                <form method="post" class="m-0" onsubmit="return confirm('Delete post?');">
+                  {% csrf_token %}<input type="hidden" name="item_type" value="blog"><input type="hidden" name="action" value="delete"><input type="hidden" name="item_id" value="{{ p.pk }}">
+                  <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i></button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -202,6 +202,10 @@ class DriverSalaryRecord(models.Model):
     def balance_amount(self):
         return max(self.net_payable - self.paid_amount, Decimal('0.00'))
 
+    @property
+    def total_deductions(self):
+        return ((self.advance_deducted or Decimal('0.00')) + (self.other_deductions or Decimal('0.00'))).quantize(Decimal('0.01'))
+
     def recalculate_net(self):
         net = self.gross_salary + self.trip_allowance - self.advance_deducted - self.other_deductions
         self.net_payable = max(net, Decimal('0.00'))

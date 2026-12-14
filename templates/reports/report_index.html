@@ -1,12 +1,14 @@
 {% extends 'base.html' %}
 {% block title %}Reports Center{% endblock %}
 {% block content %}
-<div class="mb-3">
-  <h4 class="fw-bold mb-0"><i class="bi bi-bar-chart-line me-2 text-primary"></i>Reports & Analytics Center</h4>
-  <p class="text-muted small mb-0">Every report includes Date Filters, Search, Sorting, Pagination, Excel Export (.xlsx), PDF Download, and Print View.</p>
+<div class="tms-page-header">
+  <div>
+    <h4 class="tms-page-title"><i class="bi bi-bar-chart-line text-primary"></i>Reports &amp; Analytics Center</h4>
+    <p class="text-muted small mb-0">Every report includes Date Filters, Search, Sorting, Pagination, Excel Export (.xlsx), PDF Download, and Print View.</p>
+  </div>
 </div>
 
-<div class="row g-3">
+<div class="row g-3 tms-stagger">
   {% for key, title, desc in catalog %}
   <div class="col-md-6 col-lg-4">
     <div class="card h-100">
@@ -14,7 +16,7 @@
         <h6 class="fw-bold text-primary mb-1">{{ title }}</h6>
         <p class="small text-muted mb-3">{{ desc }}</p>
       </div>
-      <div class="card-footer bg-white d-flex justify-content-between">
+      <div class="card-footer d-flex justify-content-between">
         <a href="{% url 'reports:detail' key %}" class="btn btn-primary btn-sm">Open Report</a>
         <div class="d-flex gap-1">
           <a href="{% url 'reports:detail' key %}?export=xlsx" class="btn btn-outline-success btn-sm" title="Excel"><i class="bi bi-file-earmark-excel"></i></a>

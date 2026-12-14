@@ -1,0 +1,8 @@
+{% extends 'emails/base_email.txt' %}
+{% block text_body %}Hello{% if recipient_name %} {{ recipient_name }}{% endif %},
+
+Your Smart-TMS {{ purpose_label }} code is: {{ otp_code }}
+
+This one-time code expires in {{ expiry_minutes }} minute(s) and can only be used once.
+If you did not request this code, please ignore this email.
+{% endblock %}

@@ -4,11 +4,16 @@
 <div class="row justify-content-center">
   <div class="col-lg-8">
     <div class="card">
-      <div class="card-header d-flex justify-content-between align-items-center">
+      <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span><i class="bi bi-person-circle me-2"></i>My Profile</span>
-        <a href="{% url 'accounts:change_password' %}" class="btn btn-outline-primary btn-sm">
-          <i class="bi bi-key"></i> Change Password
-        </a>
+        <div class="d-flex gap-2">
+          <a href="{% url 'notifications:preferences' %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-sliders2"></i> Notification Preferences
+          </a>
+          <a href="{% url 'accounts:change_password' %}" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-key"></i> Change Password
+          </a>
+        </div>
       </div>
       <div class="card-body">
         <form method="post" enctype="multipart/form-data" data-loading="true">
@@ -40,12 +45,31 @@
               <input type="text" name="last_name" class="form-control" value="{{ user_obj.last_name }}">
             </div>
             <div class="col-md-6">
-              <label class="form-label fw-semibold">Email</label>
+              <label class="form-label fw-semibold d-flex justify-content-between align-items-center">
+                <span>Email</span>
+                {% if user_obj.email_verified %}
+                  <span class="badge bg-success-subtle text-success"><i class="bi bi-patch-check-fill me-1"></i>Verified</span>
+                {% elif user_obj.email %}
+                  <a href="{% url 'accounts:verify_email' %}" class="badge bg-warning-subtle text-warning-emphasis text-decoration-none">Verify via OTP</a>
+                {% endif %}
+              </label>
               <input type="email" name="email" class="form-control" value="{{ user_obj.email }}">
             </div>
             <div class="col-md-6">
               <label class="form-label fw-semibold">Phone</label>
               <input type="text" name="phone" class="form-control" value="{{ user_obj.phone }}">
+            </div>
+            <div class="col-12">
+              <div class="form-check form-switch border rounded-3 p-3 ps-5">
+                <input class="form-check-input" type="checkbox" id="profile2faToggle" name="two_factor_enabled" {% if user_obj.two_factor_enabled %}checked{% endif %} {% if not user_obj.email or not user_obj.email_verified %}disabled{% endif %}>
+                <label class="form-check-label fw-semibold" for="profile2faToggle">Two-Step Email Login Verification (OTP)</label>
+                <div class="small text-muted">
+                  Require a 6-digit email OTP after entering your password during sign in.
+                  {% if not user_obj.email or not user_obj.email_verified %}
+                    <span class="text-warning-emphasis fw-semibold">Verify your email via OTP first to enable 2FA.</span>
+                  {% endif %}
+                </div>
+              </div>
             </div>
             <div class="col-12">
               <label class="form-label fw-semibold">Profile Image</label>

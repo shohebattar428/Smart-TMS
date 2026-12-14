@@ -4,6 +4,8 @@ import qrcode
 from datetime import date
 from decimal import Decimal
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
@@ -21,7 +23,7 @@ from accounts.permissions import (
     role_required,
     scope_queryset_to_org,
 )
-from accounts.utils import log_activity, parse_decimal
+from accounts.utils import log_activity, parse_date_safe, parse_decimal, safe_get_by_pk
 from bookings.models import Booking
 from customers.models import Customer
 from drivers.models import Driver
@@ -54,6 +56,8 @@ def booking_list(request):
     status = request.GET.get('status', '').strip()
     date_from = request.GET.get('date_from', '').strip()
     date_to = request.GET.get('date_to', '').strip()
+    df_parsed = parse_date_safe(date_from)
+    dt_parsed = parse_date_safe(date_to)
 
     if q:
         qs = qs.filter(
@@ -65,10 +69,10 @@ def booking_list(request):
         )
     if status:
         qs = qs.filter(status=status)
-    if date_from:
-        qs = qs.filter(booking_date__gte=date_from)
-    if date_to:
-        qs = qs.filter(booking_date__lte=date_to)
+    if df_parsed:
+        qs = qs.filter(booking_date__gte=df_parsed)
+    if dt_parsed:
+        qs = qs.filter(booking_date__lte=dt_parsed)
 
     paginator = Paginator(qs, 15)
     page_obj = paginator.get_page(request.GET.get('page'))
@@ -102,8 +106,8 @@ def booking_create(request):
             return redirect('organizations:list')
 
         customer_id = request.POST.get('customer')
-        customer = Customer.objects.filter(pk=customer_id, organization=org).first()
-        booking_date = request.POST.get('booking_date', '').strip() or timezone.localdate().isoformat()
+        customer = safe_get_by_pk(Customer.objects.filter(organization=org), customer_id)
+        booking_date = parse_date_safe(request.POST.get('booking_date'), timezone.localdate())
         pickup_address = request.POST.get('pickup_address', '').strip()
         delivery_address = request.POST.get('delivery_address', '').strip()
         pickup_lat = parse_decimal(request.POST.get('pickup_lat')) if request.POST.get('pickup_lat', '').strip() else None
@@ -123,7 +127,7 @@ def booking_create(request):
         unloading_charges = parse_decimal(request.POST.get('unloading_charges'), '0.00')
         other_charges = parse_decimal(request.POST.get('other_charges'), '0.00')
         advance_amount = parse_decimal(request.POST.get('advance_amount'), '0.00')
-        expected_delivery_date = request.POST.get('expected_delivery_date', '').strip() or None
+        expected_delivery_date = parse_date_safe(request.POST.get('expected_delivery_date'))
         special_instructions = request.POST.get('special_instructions', '').strip()
         branch_id = request.POST.get('branch', '').strip()
         branch = Branch.objects.filter(pk=branch_id, organization=org).first() if branch_id else None
@@ -203,6 +207,7 @@ def booking_create(request):
                         payment_category=Payment.Category.ADVANCE,
                         notes=f'Advance received on booking {booking.booking_id}',
                         user=request.user,
+                        booking_initial_advance_included=True,
                     )
                 log_activity(request, ActivityLog.Action.CREATE, 'bookings', f'Created booking {booking.booking_id}', obj=booking)
                 if customer.user:
@@ -213,6 +218,15 @@ def booking_create(request):
                         category=Notification.Category.BOOKING,
                         link=f'/customer-portal/bookings/{booking.pk}/',
                         organization=org,
+                        send_email=True,
+                        email_context={
+                            'details': [
+                                ('Booking ID', booking.booking_id),
+                                ('Route', f'{pickup_address} -> {delivery_address}'),
+                                ('Status', booking.get_status_display()),
+                                ('Total Charge', f'Rs.{booking.total_charges}'),
+                            ],
+                        },
                     )
             messages.success(request, f'Booking "{booking.booking_id}" created successfully.')
             return redirect('bookings:detail', pk=booking.pk)
@@ -276,7 +290,7 @@ def booking_edit(request, pk):
     branches = Branch.objects.filter(organization=booking.organization, is_active=True)
 
     if request.method == 'POST':
-        customer = Customer.objects.filter(pk=request.POST.get('customer'), organization=booking.organization).first()
+        customer = safe_get_by_pk(Customer.objects.filter(organization=booking.organization), request.POST.get('customer'))
         pickup_address = request.POST.get('pickup_address', '').strip()
         delivery_address = request.POST.get('delivery_address', '').strip()
         material_description = request.POST.get('material_description', '').strip()
@@ -302,7 +316,7 @@ def booking_edit(request, pk):
             messages.error(request, f'Driver {driver.full_name} is not available.')
         else:
             booking.customer = customer
-            booking.booking_date = request.POST.get('booking_date') or booking.booking_date
+            booking.booking_date = parse_date_safe(request.POST.get('booking_date'), booking.booking_date)
             booking.pickup_address = pickup_address
             booking.delivery_address = delivery_address
             booking.pickup_lat = parse_decimal(request.POST.get('pickup_lat')) if request.POST.get('pickup_lat', '').strip() else None
@@ -319,7 +333,7 @@ def booking_edit(request, pk):
             booking.loading_charges = loading_charges
             booking.unloading_charges = unloading_charges
             booking.other_charges = other_charges
-            booking.expected_delivery_date = request.POST.get('expected_delivery_date', '').strip() or None
+            booking.expected_delivery_date = parse_date_safe(request.POST.get('expected_delivery_date'))
             booking.assigned_vehicle = vehicle
             booking.assigned_driver = driver
             booking.special_instructions = request.POST.get('special_instructions', '').strip()
@@ -340,6 +354,7 @@ def booking_edit(request, pk):
         'drivers': drivers,
         'branches': branches,
         'weight_units': Booking.WeightUnit.choices,
+        'today': timezone.localdate().isoformat(),
     })
 
 
@@ -362,6 +377,14 @@ def booking_confirm(request, pk):
             category=Notification.Category.BOOKING,
             link=f'/customer-portal/bookings/{booking.pk}/',
             organization=booking.organization,
+            send_email=True,
+            email_context={
+                'details': [
+                    ('Booking ID', booking.booking_id),
+                    ('Status', booking.get_status_display()),
+                    ('Route', f'{booking.pickup_address} -> {booking.delivery_address}'),
+                ],
+            },
         )
     messages.success(request, f'Booking "{booking.booking_id}" confirmed.')
     return redirect('bookings:detail', pk=booking.pk)
@@ -412,6 +435,7 @@ def booking_assign(request, pk):
             category=Notification.Category.BOOKING,
             link='/driver-portal/',
             organization=booking.organization,
+            send_email=True,
         )
     if booking.customer.user:
         notify_user(
@@ -421,6 +445,7 @@ def booking_assign(request, pk):
             category=Notification.Category.BOOKING,
             link=f'/customer-portal/bookings/{booking.pk}/',
             organization=booking.organization,
+            send_email=True,
         )
     messages.success(request, f'Vehicle {vehicle.registration_number} and driver {driver.full_name} assigned.')
     return redirect('bookings:detail', pk=booking.pk)
@@ -438,13 +463,29 @@ def booking_cancel(request, pk):
     booking.cancellation_reason = request.POST.get('cancellation_reason', '').strip()
     booking.save()
     log_activity(request, ActivityLog.Action.STATUS_CHANGE, 'bookings', f'Cancelled booking {booking.booking_id}', obj=booking)
+    if booking.customer.user:
+        notify_user(
+            booking.customer.user,
+            f'Booking Cancelled: {booking.booking_id}',
+            f'Your booking {booking.booking_id} was cancelled.' + (f' Reason: {booking.cancellation_reason}' if booking.cancellation_reason else ''),
+            category=Notification.Category.BOOKING,
+            link=f'/customer-portal/bookings/{booking.pk}/',
+            organization=booking.organization,
+            send_email=True,
+        )
     messages.warning(request, f'Booking "{booking.booking_id}" has been cancelled.')
     return redirect('bookings:detail', pk=booking.pk)
 
 
+@login_required
 def booking_qr_code(request, pk):
-    """Generate a scannable QR code PNG pointing to the booking tracking page."""
-    booking = get_object_or_404(Booking, pk=pk)
+    """Generate a scannable QR code PNG for authorized staff or the owning customer."""
+    if request.user.is_customer:
+        booking = get_object_or_404(Booking, pk=pk, customer__user=request.user)
+    elif request.user.effective_role in STAFF_ROLES:
+        booking = get_org_object_or_404(Booking, request, pk=pk)
+    else:
+        raise PermissionDenied('You do not have permission to access this booking QR code.')
     track_url = request.build_absolute_uri(reverse('bookings:track', args=[booking.tracking_token]))
     qr = qrcode.QRCode(version=1, box_size=6, border=2)
     qr.add_data(track_url)
@@ -457,18 +498,32 @@ def booking_qr_code(request, pk):
 
 def booking_track_public(request, token):
     """Public/QR shipment tracking page showing real booking, trip, and GPS status (no fake data)."""
+    import json
+    from trips.services import compute_gps_freshness
+
     booking = get_object_or_404(
         Booking.objects.select_related('organization', 'assigned_vehicle', 'assigned_driver'),
         tracking_token=token,
     )
     trips = booking.trips.select_related('vehicle', 'driver').prefetch_related('location_logs').order_by('-created_at')
     latest_log = None
+    gps_points = []
     for t in trips:
-        latest_log = t.location_logs.first()
-        if latest_log:
-            break
+        logs = list(t.location_logs.order_by('-recorded_at')[:50])
+        if logs and not latest_log:
+            latest_log = logs[0]
+        for pt in reversed(logs):
+            gps_points.append({
+                'lat': float(pt.latitude),
+                'lng': float(pt.longitude),
+                'note': pt.location_note,
+                'recorded_at': pt.recorded_at.strftime('%Y-%m-%d %H:%M'),
+            })
+    freshness = compute_gps_freshness(latest_log.recorded_at if latest_log else None)
     return render(request, 'bookings/track_public.html', {
         'booking': booking,
         'trips': trips,
         'latest_log': latest_log,
+        'freshness': freshness,
+        'gps_points_json': json.dumps(gps_points),
     })

@@ -1,8 +1,12 @@
 {% if messages %}
   <div class="mb-3 no-print">
     {% for message in messages %}
-      <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show shadow-sm" role="alert">
-        {{ message }}
+      <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show tms-toast-alert d-flex align-items-center gap-2" role="alert">
+        {% if 'success' in message.tags %}<i class="bi bi-check-circle-fill"></i>
+        {% elif 'error' in message.tags or 'danger' in message.tags %}<i class="bi bi-exclamation-octagon-fill"></i>
+        {% elif 'warning' in message.tags %}<i class="bi bi-exclamation-triangle-fill"></i>
+        {% else %}<i class="bi bi-info-circle-fill"></i>{% endif %}
+        <div class="flex-grow-1 small fw-medium">{{ message }}</div>
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
       </div>
     {% endfor %}

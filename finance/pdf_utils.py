@@ -1,4 +1,5 @@
 import io
+from xml.sax.saxutils import escape as xml_escape
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
@@ -17,11 +18,11 @@ def build_invoice_pdf(invoice):
     cust = invoice.customer
 
     # Header
-    elements.append(Paragraph(f"<b>{org.name}</b>", styles['Title']))
-    org_meta = f"{org.address}"
+    elements.append(Paragraph(f"<b>{xml_escape(org.name)}</b>", styles['Title']))
+    org_meta = xml_escape(org.address or '')
     if org.gst_number:
-        org_meta += f" | GSTIN: {org.gst_number}"
-    org_meta += f" | Ph: {org.phone}"
+        org_meta += f" | GSTIN: {xml_escape(org.gst_number)}"
+    org_meta += f" | Ph: {xml_escape(org.phone or '')}"
     elements.append(Paragraph(org_meta, styles['Normal']))
     elements.append(Spacer(1, 6 * mm))
 
@@ -45,12 +46,12 @@ def build_invoice_pdf(invoice):
     elements.append(meta_table)
     elements.append(Spacer(1, 4 * mm))
 
-    elements.append(Paragraph(f"<b>Bill To:</b> {cust.name} ({cust.mobile})", styles['Normal']))
-    elements.append(Paragraph(f"{cust.billing_address or cust.address}", styles['Normal']))
+    elements.append(Paragraph(f"<b>Bill To:</b> {xml_escape(cust.name)} ({xml_escape(cust.mobile)})", styles['Normal']))
+    elements.append(Paragraph(xml_escape(cust.billing_address or cust.address or ''), styles['Normal']))
     if invoice.booking:
         elements.append(Paragraph(
-            f"<b>Route:</b> {invoice.booking.pickup_address} -> {invoice.booking.delivery_address} | "
-            f"<b>Material:</b> {invoice.booking.material_description} ({invoice.booking.weight} {invoice.booking.weight_unit})",
+            f"<b>Route:</b> {xml_escape(invoice.booking.pickup_address)} -&gt; {xml_escape(invoice.booking.delivery_address)} | "
+            f"<b>Material:</b> {xml_escape(invoice.booking.material_description)} ({invoice.booking.weight} {xml_escape(invoice.booking.weight_unit)})",
             styles['Normal'],
         ))
     elements.append(Spacer(1, 6 * mm))
@@ -94,8 +95,8 @@ def build_invoice_pdf(invoice):
     elements.append(Spacer(1, 6 * mm))
 
     if org.invoice_terms:
-        elements.append(Paragraph("<b>Terms & Conditions:</b>", styles['Normal']))
-        elements.append(Paragraph(org.invoice_terms.replace('\n', '<br/>'), styles['Normal']))
+        elements.append(Paragraph("<b>Terms &amp; Conditions:</b>", styles['Normal']))
+        elements.append(Paragraph(xml_escape(org.invoice_terms).replace('\n', '<br/>'), styles['Normal']))
 
     doc.build(elements)
     return buf.getvalue()
@@ -109,8 +110,8 @@ def build_payment_receipt_pdf(payment):
     elements = []
 
     org = payment.organization
-    elements.append(Paragraph(f"<b>{org.name}</b>", styles['Title']))
-    elements.append(Paragraph(f"{org.address} | Ph: {org.phone}", styles['Normal']))
+    elements.append(Paragraph(f"<b>{xml_escape(org.name)}</b>", styles['Title']))
+    elements.append(Paragraph(f"{xml_escape(org.address or '')} | Ph: {xml_escape(org.phone or '')}", styles['Normal']))
     elements.append(Spacer(1, 6 * mm))
     elements.append(Paragraph("<b>PAYMENT RECEIPT</b>", styles['Heading2']))
     elements.append(Spacer(1, 4 * mm))
