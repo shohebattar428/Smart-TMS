@@ -40,6 +40,14 @@ CSRF_TRUSTED_ORIGINS = config(
     cast=lambda v: [s.strip() for s in v.split(',') if s.strip()],
 )
 
+_render_hostname = config('RENDER_EXTERNAL_HOSTNAME', default='').strip()
+if _render_hostname:
+    if _render_hostname not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_render_hostname)
+    _render_origin = f'https://{_render_hostname}'
+    if _render_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_render_origin)
+
 
 # Application definition
 
@@ -119,10 +127,12 @@ if _use_clever_mysql:
             'PASSWORD': config('MYSQL_ADDON_PASSWORD'),
             'HOST': config('MYSQL_ADDON_HOST'),
             'PORT': config('MYSQL_ADDON_PORT', default='3306'),
-            'CONN_MAX_AGE': config('DB_CONN_MAX_AGE', default=60, cast=int),
+            # Keep CONN_MAX_AGE=0 by default to respect Clever Cloud DEV's 5-connection ceiling.
+            'CONN_MAX_AGE': config('DB_CONN_MAX_AGE', default=0, cast=int),
             'CONN_HEALTH_CHECKS': True,
             'OPTIONS': {
                 'charset': 'utf8mb4',
+                'connect_timeout': 10,
             },
         }
     }

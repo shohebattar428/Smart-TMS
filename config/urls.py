@@ -1,12 +1,14 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
+from django.http import JsonResponse
 from django.urls import include, path
 
 from accounts import views as accounts_views
 from config.media_views import secure_media_access
 
 urlpatterns = [
+    path('healthz/', lambda request: JsonResponse({'status': 'ok'}), name='healthz'),
     path('admin/', admin.site.urls),
     path('secure-media/<str:resource>/<int:pk>/<str:field>/', secure_media_access, name='secure_media'),
     path('login/', accounts_views.login_view, name='public_login'),

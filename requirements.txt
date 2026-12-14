@@ -1,11 +1,12 @@
 asgiref==3.13.0
 cloudinary==1.48.0
+cryptography==51.0.1
 Django==5.2.20
 google-genai==3.8.0
 gunicorn==27.0.1
-mysqlclient==2.3.2
 openpyxl==3.1.5
 pillow==13.0.0
+PyMySQL==1.2.4
 python-decouple==3.8
 qrcode==8.2
 reportlab==5.1.3

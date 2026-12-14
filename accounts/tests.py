@@ -328,3 +328,8 @@ class DeploymentStorageAndMediaSecurityTests(TestCase):
             call_command('seed_hosted_portfolio_demo', password='StrongDemoPassword@1')
         with self.assertRaises(CommandError):
             call_command('seed_hosted_portfolio_demo', confirm_hosted_demo=True, password='short')
+
+    def test_healthz_endpoint_returns_ok_json(self):
+        resp = self.client.get(reverse('healthz'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {'status': 'ok'})
