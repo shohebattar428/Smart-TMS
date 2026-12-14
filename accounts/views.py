@@ -198,6 +198,51 @@ def logout_view(request):
     return redirect('dashboard:home')
 
 
+def _ensure_customer_profile_for_user(
+    user,
+    *,
+    organization=None,
+    branch=None,
+    name='',
+    phone='',
+    email='',
+    address='',
+    gst_number='',
+):
+    """
+    Ensure a Customer user has a linked Customer profile without creating duplicates.
+    Must be called within transaction.atomic() alongside user creation/updates.
+    """
+    if not user or user.effective_role != User.Role.CUSTOMER:
+        return None, False
+    existing = Customer.objects.filter(user=user).first()
+    if existing:
+        return existing, False
+    target_org = organization or user.organization
+    if target_org is None:
+        raise ValueError('A valid organization is required to create a Customer profile.')
+    display_name = (name or user.get_full_name() or user.username).strip()[:200]
+    clean_address = (address or 'Address pending').strip()
+    clean_mobile = (phone or user.phone or 'Pending').strip()[:20]
+    clean_email = (email or user.email or '').strip()
+    customer, created = Customer.objects.get_or_create(
+        user=user,
+        defaults={
+            'organization': target_org,
+            'branch': branch if branch is not None else user.branch,
+            'name': display_name,
+            'contact_person': display_name[:150],
+            'mobile': clean_mobile,
+            'email': clean_email,
+            'address': clean_address,
+            'billing_address': clean_address,
+            'gst_number': (gst_number or '').strip().upper()[:20],
+            'customer_type': Customer.CustomerType.INDIVIDUAL,
+        },
+    )
+    return customer, created
+
+
 def register_view(request):
     """Customer self-registration creating both User and Customer profile."""
     if request.user.is_authenticated:
@@ -251,17 +296,14 @@ def register_view(request):
                     role=User.Role.CUSTOMER,
                     organization=org,
                 )
-                Customer.objects.create(
+                _ensure_customer_profile_for_user(
+                    user,
                     organization=org,
-                    user=user,
                     name=full_name,
-                    contact_person=full_name,
-                    mobile=phone,
+                    phone=phone,
                     email=email,
-                    address=address or 'Address pending',
-                    billing_address=address or 'Address pending',
+                    address=address,
                     gst_number=gst_number,
-                    customer_type=Customer.CustomerType.INDIVIDUAL,
                 )
                 log_activity(
                     request,
@@ -483,38 +525,54 @@ def user_create(request):
                 else:
                     org = request.user.organization
 
-                branch = None
-                if branch_id and org:
-                    branch = Branch.objects.filter(pk=branch_id, organization=org).first()
+                if role == User.Role.CUSTOMER and org is None:
+                    messages.error(
+                        request,
+                        'Please select or create an active organization before creating a Customer account.',
+                    )
+                else:
+                    branch = None
+                    if branch_id and org:
+                        branch = Branch.objects.filter(pk=branch_id, organization=org).first()
 
-                new_user = User.objects.create_user(
-                    username=username,
-                    email=email,
-                    password=password,
-                    first_name=first_name,
-                    last_name=last_name,
-                    phone=phone,
-                    role=role,
-                    organization=org,
-                    branch=branch,
-                    is_active=is_active,
-                )
-                if profile_image:
-                    new_user.profile_image = profile_image
-                    new_user.save()
+                    with transaction.atomic():
+                        new_user = User.objects.create_user(
+                            username=username,
+                            email=email,
+                            password=password,
+                            first_name=first_name,
+                            last_name=last_name,
+                            phone=phone,
+                            role=role,
+                            organization=org,
+                            branch=branch,
+                            is_active=is_active,
+                        )
+                        if profile_image:
+                            new_user.profile_image = profile_image
+                            new_user.save()
+                        if role == User.Role.CUSTOMER:
+                            _ensure_customer_profile_for_user(
+                                new_user,
+                                organization=org,
+                                branch=branch,
+                                name=f'{first_name} {last_name}'.strip(),
+                                phone=phone,
+                                email=email,
+                            )
 
-                log_activity(
-                    request,
-                    ActivityLog.Action.CREATE,
-                    'accounts',
-                    f'Created user {new_user.username} with role {new_user.get_effective_role_display()}',
-                    obj=new_user,
-                    organization=org,
-                )
-                get_or_create_preference(new_user)
-                _send_welcome_email(request, new_user, org=org)
-                messages.success(request, f'User "{new_user.username}" created.')
-                return redirect('accounts:user_list')
+                        log_activity(
+                            request,
+                            ActivityLog.Action.CREATE,
+                            'accounts',
+                            f'Created user {new_user.username} with role {new_user.get_effective_role_display()}',
+                            obj=new_user,
+                            organization=org,
+                        )
+                    get_or_create_preference(new_user)
+                    _send_welcome_email(request, new_user, org=org)
+                    messages.success(request, f'User "{new_user.username}" created.')
+                    return redirect('accounts:user_list')
 
     return render(request, 'accounts/user_form.html', {
         'mode': 'create',
@@ -574,39 +632,59 @@ def user_edit(request, pk):
             messages.error(request, err)
             return redirect('accounts:user_edit', pk=target.pk)
 
-        target.first_name = first_name
-        target.last_name = last_name
-        if email.lower() != (target.email or '').strip().lower():
-            target.email_verified = False
-            target.two_factor_enabled = False
-        target.email = email
-        target.phone = phone
-        target.role = new_role
-        target.is_superuser = (new_role == User.Role.SUPER_ADMIN)
-        target.is_staff = new_role in (User.Role.SUPER_ADMIN, User.Role.ADMIN)
-        target.is_active = is_active
-
+        next_org = target.organization
         if request.user.is_super_admin:
-            target.organization = Organization.objects.filter(pk=org_id).first() if org_id else None
-        if branch_id and target.organization:
-            target.branch = Branch.objects.filter(pk=branch_id, organization=target.organization).first()
-        elif not branch_id:
-            target.branch = None
+            next_org = Organization.objects.filter(pk=org_id).first() if org_id else None
+        if new_role == User.Role.CUSTOMER and next_org is None and not Customer.objects.filter(user=target).exists():
+            messages.error(
+                request,
+                'Please assign an organization before setting this account to the Customer role.',
+            )
+            return redirect('accounts:user_edit', pk=target.pk)
 
-        if profile_image:
-            target.profile_image = profile_image
-        if new_password:
-            target.set_password(new_password)
-        target.save()
+        with transaction.atomic():
+            target.first_name = first_name
+            target.last_name = last_name
+            if email.lower() != (target.email or '').strip().lower():
+                target.email_verified = False
+                target.two_factor_enabled = False
+            target.email = email
+            target.phone = phone
+            target.role = new_role
+            target.is_superuser = (new_role == User.Role.SUPER_ADMIN)
+            target.is_staff = new_role in (User.Role.SUPER_ADMIN, User.Role.ADMIN)
+            target.is_active = is_active
+            target.organization = next_org
 
-        log_activity(
-            request,
-            ActivityLog.Action.UPDATE,
-            'accounts',
-            f'Updated user {target.username} (role={target.role}, active={target.is_active})',
-            obj=target,
-            organization=target.organization,
-        )
+            if branch_id and target.organization:
+                target.branch = Branch.objects.filter(pk=branch_id, organization=target.organization).first()
+            elif not branch_id:
+                target.branch = None
+
+            if profile_image:
+                target.profile_image = profile_image
+            if new_password:
+                target.set_password(new_password)
+            target.save()
+
+            if new_role == User.Role.CUSTOMER:
+                _ensure_customer_profile_for_user(
+                    target,
+                    organization=target.organization,
+                    branch=target.branch,
+                    name=f'{first_name} {last_name}'.strip(),
+                    phone=phone,
+                    email=email,
+                )
+
+            log_activity(
+                request,
+                ActivityLog.Action.UPDATE,
+                'accounts',
+                f'Updated user {target.username} (role={target.role}, active={target.is_active})',
+                obj=target,
+                organization=target.organization,
+            )
         messages.success(request, f'User "{target.username}" updated.')
         return redirect('accounts:user_list')
 

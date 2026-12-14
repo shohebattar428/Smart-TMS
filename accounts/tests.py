@@ -1,5 +1,7 @@
 import io
+import re
 from unittest.mock import patch
+from django.core import mail
 from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -446,3 +448,309 @@ class UserManagementListAndRBACTests(TestCase):
         self.assertEqual(self.client.post(reverse('accounts:user_toggle_active', args=[self.superadmin.pk])).status_code, 403)
         self.assertEqual(self.client.post(reverse('accounts:user_delete', args=[self.superadmin.pk])).status_code, 403)
         self.assertEqual(self.client.get(reverse('accounts:user_edit', args=[self.tm_a.pk])).status_code, 403)
+
+
+class CustomerAccountProvisioningAndPortalTests(TestCase):
+    def setUp(self):
+        self.org_a = Organization.objects.create(name='Cust Test Org A', code='CUSTORGA')
+        self.branch_a = Branch.objects.create(organization=self.org_a, name='Cust Branch A', code='CBA')
+        self.org_b = Organization.objects.create(name='Cust Test Org B', code='CUSTORGB')
+
+        self.superadmin = User.objects.create_user(
+            username='cp_superadmin',
+            email='cp_superadmin@example.com',
+            password='StrongPassword!123',
+            role=User.Role.SUPER_ADMIN,
+        )
+        self.admin_a = User.objects.create_user(
+            username='cp_admin_a',
+            email='cp_admin_a@example.com',
+            password='StrongPassword!123',
+            role=User.Role.ADMIN,
+            organization=self.org_a,
+            branch=self.branch_a,
+        )
+        self.admin_unassigned = User.objects.create_user(
+            username='cp_admin_unassigned',
+            email='cp_admin_unassigned@example.com',
+            password='StrongPassword!123',
+            role=User.Role.ADMIN,
+        )
+
+        # Existing customer profile relationship to verify existing records continue working
+        self.existing_user = User.objects.create_user(
+            username='cp_existing_cust',
+            email='cp_existing@example.com',
+            password='StrongPassword!123',
+            role=User.Role.CUSTOMER,
+            organization=self.org_a,
+            branch=self.branch_a,
+            first_name='Existing',
+            last_name='Client',
+            phone='9876500000',
+        )
+        self.existing_customer = Customer.objects.create(
+            organization=self.org_a,
+            branch=self.branch_a,
+            user=self.existing_user,
+            name='Existing Client',
+            contact_person='Existing Client',
+            mobile='9876500000',
+            email='cp_existing@example.com',
+            address='Existing Yard',
+            customer_type='Registered',
+        )
+        self.other_org_user = User.objects.create_user(
+            username='cp_other_cust',
+            email='cp_other@example.com',
+            password='StrongPassword!123',
+            role=User.Role.CUSTOMER,
+            organization=self.org_b,
+        )
+        self.other_org_customer = Customer.objects.create(
+            organization=self.org_b,
+            user=self.other_org_user,
+            name='Other Org Client',
+            contact_person='Other Org Client',
+            mobile='9876511111',
+            email='cp_other@example.com',
+            address='Other Yard',
+            customer_type='Registered',
+        )
+        self.other_booking = Booking.objects.create(
+            organization=self.org_b,
+            customer=self.other_org_customer,
+            pickup_address='City X',
+            delivery_address='City Y',
+            material_description='Confidential Freight',
+        )
+
+    def _assert_customer_login_and_portal_workflow(self, username, password, expected_org):
+        self.client.logout()
+        login_resp = self.client.post(
+            reverse('accounts:login'),
+            {'username': username, 'password': password},
+            follow=True,
+        )
+        self.assertEqual(login_resp.status_code, 200)
+        self.assertTrue(login_resp.wsgi_request.user.is_authenticated)
+        self.assertEqual(login_resp.wsgi_request.user.username, username)
+
+        user = User.objects.get(username=username)
+        self.assertEqual(Customer.objects.filter(user=user).count(), 1)
+        customer = Customer.objects.get(user=user)
+        self.assertEqual(customer.organization, expected_org)
+
+        portal_resp = self.client.get(reverse('dashboard:customer_portal'))
+        self.assertEqual(portal_resp.status_code, 200)
+        self.assertNotContains(portal_resp, 'Your account is not linked to a customer profile yet')
+
+        bookings_resp = self.client.get(reverse('dashboard:customer_bookings_list'))
+        self.assertEqual(bookings_resp.status_code, 200)
+
+        create_resp = self.client.post(
+            reverse('dashboard:customer_booking_create'),
+            {
+                'pickup_address': 'Warehouse Alpha',
+                'delivery_address': 'Port Beta',
+                'material_description': f'Shipment by {username}',
+                'weight': '12.50',
+                'weight_unit': 'Tons',
+                'quantity': 4,
+            },
+            follow=True,
+        )
+        self.assertEqual(create_resp.status_code, 200)
+        booking = Booking.objects.get(customer=customer, material_description=f'Shipment by {username}')
+        self.assertEqual(booking.organization, expected_org)
+
+        detail_resp = self.client.get(reverse('dashboard:customer_booking_detail', args=[booking.pk]))
+        self.assertEqual(detail_resp.status_code, 200)
+
+        # Isolation checks: cannot view another customer's booking/document or staff booking list
+        self.assertEqual(
+            self.client.get(reverse('dashboard:customer_booking_detail', args=[self.other_booking.pk])).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(reverse('dashboard:customer_booking_document', args=[self.other_booking.pk])).status_code,
+            404,
+        )
+        self.assertEqual(self.client.get(reverse('bookings:list')).status_code, 403)
+        return booking
+
+    def test_superadmin_created_customer_gets_profile_and_portal_access(self):
+        self.client.force_login(self.superadmin)
+        resp = self.client.post(
+            reverse('accounts:user_create'),
+            {
+                'username': 'sa_created_cust',
+                'email': 'sa_created_cust@example.com',
+                'first_name': 'Rahul',
+                'last_name': 'Patil',
+                'phone': '9988776655',
+                'role': User.Role.CUSTOMER,
+                'password': 'CustPassword!123',
+                'organization': self.org_a.pk,
+                'branch': self.branch_a.pk,
+                'is_active': 'on',
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        user = User.objects.get(username='sa_created_cust')
+        customer = Customer.objects.get(user=user)
+        self.assertEqual(customer.organization, self.org_a)
+        self.assertEqual(customer.branch, self.branch_a)
+        self.assertEqual(customer.name, 'Rahul Patil')
+
+        booking = self._assert_customer_login_and_portal_workflow(
+            'sa_created_cust', 'CustPassword!123', self.org_a
+        )
+        self.assertEqual(booking.branch, self.branch_a)
+
+    def test_normal_admin_created_customer_gets_profile_in_admin_org_and_portal_access(self):
+        self.client.force_login(self.admin_a)
+        resp = self.client.post(
+            reverse('accounts:user_create'),
+            {
+                'username': 'admin_created_cust',
+                'email': 'admin_created_cust@example.com',
+                'first_name': 'Sneha',
+                'last_name': 'Kulkarni',
+                'phone': '',
+                'role': User.Role.CUSTOMER,
+                'password': 'CustPassword!123',
+                'organization': self.org_b.pk,  # Must be overridden to admin_a's organization
+                'is_active': 'on',
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        user = User.objects.get(username='admin_created_cust')
+        customer = Customer.objects.get(user=user)
+        self.assertEqual(user.organization, self.org_a)
+        self.assertEqual(customer.organization, self.org_a)
+        self.assertEqual(customer.mobile, 'Pending')
+
+        self._assert_customer_login_and_portal_workflow(
+            'admin_created_cust', 'CustPassword!123', self.org_a
+        )
+
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_self_registered_customer_flow_and_isolation(self):
+        mail.outbox.clear()
+        resp = self.client.post(
+            reverse('accounts:register'),
+            {
+                'username': 'self_reg_cust',
+                'email': 'self_reg_cust@example.com',
+                'full_name': 'Amit Verma',
+                'phone': '9123456789',
+                'address': 'Plot 42, Industrial Area',
+                'organization': self.org_a.pk,
+                'password': 'CustPassword!123',
+                'confirm_password': 'CustPassword!123',
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        user = User.objects.get(username='self_reg_cust')
+        self.assertEqual(Customer.objects.filter(user=user).count(), 1)
+        customer = Customer.objects.get(user=user)
+        self.assertEqual(customer.organization, self.org_a)
+
+        self.assertEqual(len(mail.outbox), 2)
+        otp_match = re.search(r'\b(\d{6})\b', mail.outbox[1].body)
+        self.assertIsNotNone(otp_match)
+        verify_resp = self.client.post(
+            reverse('accounts:verify_email'),
+            {'otp_code': otp_match.group(1)},
+        )
+        self.assertEqual(verify_resp.status_code, 302)
+        user.refresh_from_db()
+        self.assertTrue(user.email_verified)
+
+        self._assert_customer_login_and_portal_workflow(
+            'self_reg_cust', 'CustPassword!123', self.org_a
+        )
+
+    def test_missing_org_or_profile_failure_leaves_no_orphan_customer_user(self):
+        # Unassigned admin has no organization -> cannot create a Customer without an org
+        self.client.force_login(self.admin_unassigned)
+        resp_missing_org = self.client.post(
+            reverse('accounts:user_create'),
+            {
+                'username': 'orphan_cust_1',
+                'email': 'orphan1@example.com',
+                'role': User.Role.CUSTOMER,
+                'password': 'CustPassword!123',
+                'is_active': 'on',
+            },
+        )
+        self.assertEqual(resp_missing_org.status_code, 200)
+        self.assertFalse(User.objects.filter(username='orphan_cust_1').exists())
+
+        # Simulated failure inside profile creation must roll back the User record atomically
+        self.client.force_login(self.superadmin)
+        with patch('accounts.views._ensure_customer_profile_for_user', side_effect=RuntimeError('Profile write failed')):
+            with self.assertRaises(RuntimeError):
+                self.client.post(
+                    reverse('accounts:user_create'),
+                    {
+                        'username': 'orphan_cust_2',
+                        'email': 'orphan2@example.com',
+                        'role': User.Role.CUSTOMER,
+                        'password': 'CustPassword!123',
+                        'organization': self.org_a.pk,
+                        'is_active': 'on',
+                    },
+                )
+        self.assertFalse(User.objects.filter(username='orphan_cust_2').exists())
+
+    def test_existing_customer_and_role_edit_prevent_duplicates_and_keep_access(self):
+        # Existing customer still logs in and accesses portal without duplicate creation
+        existing_booking = self._assert_customer_login_and_portal_workflow(
+            'cp_existing_cust', 'StrongPassword!123', self.org_a
+        )
+        self.assertIsNotNone(existing_booking)
+
+        # Editing existing customer user must NOT create a second Customer profile
+        self.client.force_login(self.superadmin)
+        edit_resp = self.client.post(
+            reverse('accounts:user_edit', args=[self.existing_user.pk]),
+            {
+                'first_name': 'Existing',
+                'last_name': 'Updated',
+                'email': 'cp_existing@example.com',
+                'phone': '9876500000',
+                'role': User.Role.CUSTOMER,
+                'organization': self.org_a.pk,
+                'branch': self.branch_a.pk,
+                'is_active': 'on',
+            },
+        )
+        self.assertEqual(edit_resp.status_code, 302)
+        self.assertEqual(Customer.objects.filter(user=self.existing_user).count(), 1)
+        self.assertEqual(Customer.objects.get(user=self.existing_user).pk, self.existing_customer.pk)
+
+        # Promoting an unassigned staff user to CUSTOMER without an organization must fail safely
+        staff_user = User.objects.create_user(
+            username='cp_staff_Promote',
+            email='cp_staff@example.com',
+            password='StrongPassword!123',
+            role=User.Role.TRANSPORT_MANAGER,
+        )
+        promote_fail_resp = self.client.post(
+            reverse('accounts:user_edit', args=[staff_user.pk]),
+            {
+                'first_name': 'Staff',
+                'last_name': 'User',
+                'email': 'cp_staff@example.com',
+                'phone': '9000000001',
+                'role': User.Role.CUSTOMER,
+                'is_active': 'on',
+            },
+        )
+        self.assertEqual(promote_fail_resp.status_code, 302)
+        self.assertEqual(promote_fail_resp.url, reverse('accounts:user_edit', args=[staff_user.pk]))
+        staff_user.refresh_from_db()
+        self.assertEqual(staff_user.role, User.Role.TRANSPORT_MANAGER)
+        self.assertFalse(Customer.objects.filter(user=staff_user).exists())
