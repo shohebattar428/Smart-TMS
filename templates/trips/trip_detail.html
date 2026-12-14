@@ -91,10 +91,10 @@
         {% if trip.delivery_proof or trip.customer_signature %}
         <div class="mt-3 row g-2">
           {% if trip.delivery_proof %}
-            <div class="col-6"><div class="small fw-semibold">Delivery Proof</div><img src="{{ trip.delivery_proof.url }}" class="img-fluid rounded border"></div>
+            <div class="col-6"><div class="small fw-semibold">Delivery Proof</div><img src="{% url 'secure_media' 'trip' trip.pk 'delivery_proof' %}" class="img-fluid rounded border"></div>
           {% endif %}
           {% if trip.customer_signature %}
-            <div class="col-6"><div class="small fw-semibold">Customer Signature ({{ trip.confirmed_by_name }})</div><img src="{{ trip.customer_signature.url }}" class="img-fluid rounded border bg-white"></div>
+            <div class="col-6"><div class="small fw-semibold">Customer Signature ({{ trip.confirmed_by_name }})</div><img src="{% url 'secure_media' 'trip' trip.pk 'customer_signature' %}" class="img-fluid rounded border bg-white"></div>
           {% endif %}
         </div>
         {% endif %}

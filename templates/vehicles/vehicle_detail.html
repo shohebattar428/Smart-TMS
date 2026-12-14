@@ -49,11 +49,11 @@
         <div><strong>Capacity:</strong> {{ vehicle.capacity_tons }} Tons</div>
         <div><strong>Odometer:</strong> {{ vehicle.current_odometer }} KM</div>
         <hr>
-        <div><strong>RC:</strong> {{ vehicle.rc_number|default:"-" }} {% if vehicle.rc_document %}<a href="{{ vehicle.rc_document.url }}" target="_blank">File</a>{% endif %}</div>
-        <div><strong>Insurance:</strong> {{ vehicle.insurance_number|default:"-" }} (Exp: {{ vehicle.insurance_expiry|default:"-" }}) {% if vehicle.insurance_document %}<a href="{{ vehicle.insurance_document.url }}" target="_blank">File</a>{% endif %}</div>
-        <div><strong>PUC:</strong> {{ vehicle.puc_number|default:"-" }} (Exp: {{ vehicle.puc_expiry|default:"-" }}) {% if vehicle.puc_document %}<a href="{{ vehicle.puc_document.url }}" target="_blank">File</a>{% endif %}</div>
-        <div><strong>Fitness:</strong> {{ vehicle.fitness_number|default:"-" }} (Exp: {{ vehicle.fitness_expiry|default:"-" }}) {% if vehicle.fitness_document %}<a href="{{ vehicle.fitness_document.url }}" target="_blank">File</a>{% endif %}</div>
-        <div><strong>Permit:</strong> {{ vehicle.permit_number|default:"-" }} (Exp: {{ vehicle.permit_expiry|default:"-" }}) {% if vehicle.permit_document %}<a href="{{ vehicle.permit_document.url }}" target="_blank">File</a>{% endif %}</div>
+        <div><strong>RC:</strong> {{ vehicle.rc_number|default:"-" }} {% if vehicle.rc_document %}<a href="{% url 'secure_media' 'vehicle' vehicle.pk 'rc_document' %}" target="_blank">File</a>{% endif %}</div>
+        <div><strong>Insurance:</strong> {{ vehicle.insurance_number|default:"-" }} (Exp: {{ vehicle.insurance_expiry|default:"-" }}) {% if vehicle.insurance_document %}<a href="{% url 'secure_media' 'vehicle' vehicle.pk 'insurance_document' %}" target="_blank">File</a>{% endif %}</div>
+        <div><strong>PUC:</strong> {{ vehicle.puc_number|default:"-" }} (Exp: {{ vehicle.puc_expiry|default:"-" }}) {% if vehicle.puc_document %}<a href="{% url 'secure_media' 'vehicle' vehicle.pk 'puc_document' %}" target="_blank">File</a>{% endif %}</div>
+        <div><strong>Fitness:</strong> {{ vehicle.fitness_number|default:"-" }} (Exp: {{ vehicle.fitness_expiry|default:"-" }}) {% if vehicle.fitness_document %}<a href="{% url 'secure_media' 'vehicle' vehicle.pk 'fitness_document' %}" target="_blank">File</a>{% endif %}</div>
+        <div><strong>Permit:</strong> {{ vehicle.permit_number|default:"-" }} (Exp: {{ vehicle.permit_expiry|default:"-" }}) {% if vehicle.permit_document %}<a href="{% url 'secure_media' 'vehicle' vehicle.pk 'permit_document' %}" target="_blank">File</a>{% endif %}</div>
       </div>
     </div>
   </div>

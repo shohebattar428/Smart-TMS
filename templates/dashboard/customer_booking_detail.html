@@ -130,10 +130,10 @@
             {% if t.delivery_proof or t.customer_signature %}
               <div class="row g-2 mt-2">
                 {% if t.delivery_proof %}
-                  <div class="col-6"><div class="small fw-semibold">Delivery Proof</div><img src="{{ t.delivery_proof.url }}" class="img-fluid rounded border" style="max-height: 150px;"></div>
+                  <div class="col-6"><div class="small fw-semibold">Delivery Proof</div><img src="{% url 'secure_media' 'trip' t.pk 'delivery_proof' %}" class="img-fluid rounded border" style="max-height: 150px;"></div>
                 {% endif %}
                 {% if t.customer_signature %}
-                  <div class="col-6"><div class="small fw-semibold">Signature</div><img src="{{ t.customer_signature.url }}" class="img-fluid rounded border bg-white p-1" style="max-height: 150px;"></div>
+                  <div class="col-6"><div class="small fw-semibold">Signature</div><img src="{% url 'secure_media' 'trip' t.pk 'customer_signature' %}" class="img-fluid rounded border bg-white p-1" style="max-height: 150px;"></div>
                 {% endif %}
               </div>
             {% endif %}

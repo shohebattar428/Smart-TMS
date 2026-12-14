@@ -29,7 +29,7 @@
           <div class="col-6"><strong>Invoice Date:</strong> {{ invoice.invoice_date }}</div>
           <div class="col-6"><strong>Due Date:</strong> {{ invoice.due_date|default:"-" }}</div>
           <div class="col-6"><strong>Booking:</strong> {% if invoice.booking %}<a href="{% url 'bookings:detail' invoice.booking.pk %}">{{ invoice.booking.booking_id }}</a>{% else %}-{% endif %}</div>
-          <div class="col-6"><strong>E-Way Bill:</strong> {{ invoice.eway_bill_number|default:"-" }} {% if invoice.eway_bill_document %}<a href="{{ invoice.eway_bill_document.url }}" target="_blank">Doc</a>{% endif %}</div>
+          <div class="col-6"><strong>E-Way Bill:</strong> {{ invoice.eway_bill_number|default:"-" }} {% if invoice.eway_bill_document %}<a href="{% url 'secure_media' 'invoice' invoice.pk 'eway_bill_document' %}" target="_blank">Doc</a>{% endif %}</div>
         </div>
         <table class="table table-sm mb-0">
           <tr><td>Transport Charges</td><td class="text-end">Rs.{{ invoice.transport_charges }}</td></tr>

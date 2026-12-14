@@ -4,9 +4,11 @@ from django.contrib import admin
 from django.urls import include, path
 
 from accounts import views as accounts_views
+from config.media_views import secure_media_access
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('secure-media/<str:resource>/<int:pk>/<str:field>/', secure_media_access, name='secure_media'),
     path('login/', accounts_views.login_view, name='public_login'),
     path('register/', accounts_views.register_view, name='public_register'),
     path('', include('website.urls')),

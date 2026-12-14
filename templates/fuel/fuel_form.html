@@ -66,6 +66,7 @@
             <div class="col-md-4">
               <label class="form-label fw-semibold">Receipt / Bill Upload</label>
               <input type="file" name="receipt" class="form-control">
+              {% if entry and entry.receipt %}<div class="form-text"><a href="{% url 'secure_media' 'fuel' entry.pk 'receipt' %}" target="_blank">View Current Receipt</a></div>{% endif %}
             </div>
             <div class="col-12">
               <label class="form-label small">Notes</label>

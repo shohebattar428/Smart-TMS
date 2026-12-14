@@ -35,8 +35,8 @@
         {% endif %}
         <div><strong>Phone:</strong> {{ driver.phone }}</div>
         <div><strong>Email:</strong> {{ driver.email|default:"-" }}</div>
-        <div><strong>Licence Expiry:</strong> {{ driver.licence_expiry|default:"-" }} {% if driver.licence_document %}<a href="{{ driver.licence_document.url }}" target="_blank">File</a>{% endif %}</div>
-        <div><strong>Aadhaar:</strong> {{ driver.aadhaar_number|default:"-" }} {% if driver.aadhaar_document %}<a href="{{ driver.aadhaar_document.url }}" target="_blank">File</a>{% endif %}</div>
+        <div><strong>Licence Expiry:</strong> {{ driver.licence_expiry|default:"-" }} {% if driver.licence_document %}<a href="{% url 'secure_media' 'driver' driver.pk 'licence_document' %}" target="_blank">File</a>{% endif %}</div>
+        <div><strong>Aadhaar:</strong> {{ driver.aadhaar_number|default:"-" }} {% if driver.aadhaar_document %}<a href="{% url 'secure_media' 'driver' driver.pk 'aadhaar_document' %}" target="_blank">File</a>{% endif %}</div>
         <div><strong>Salary:</strong> {{ driver.get_salary_type_display }} (Rs.{{ driver.base_salary }})</div>
         <div><strong>Address:</strong> {{ driver.address|default:"-" }}</div>
       </div>
