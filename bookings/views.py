@@ -43,6 +43,7 @@ def _haversine_km(lat1, lng1, lat2, lng2):
     dp = math.radians(float(lat2) - float(lat1))
     dl = math.radians(float(lng2) - float(lng1))
     a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    a = min(1.0, max(0.0, a))
     return Decimal(str(round(2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a)), 2)))
 
 
@@ -363,8 +364,8 @@ def booking_confirm(request, pk):
     if request.method != 'POST':
         return redirect('bookings:detail', pk=pk)
     booking = get_org_object_or_404(Booking, request, pk=pk)
-    if booking.status == Booking.Status.CANCELLED:
-        messages.error(request, 'Cancelled bookings cannot be confirmed.')
+    if booking.status in (Booking.Status.CANCELLED, Booking.Status.IN_TRANSIT, Booking.Status.DELIVERED):
+        messages.error(request, f'Bookings in "{booking.get_status_display()}" state cannot be reverted to Confirmed.')
         return redirect('bookings:detail', pk=booking.pk)
     booking.status = Booking.Status.VEHICLE_ASSIGNED if booking.assigned_vehicle else Booking.Status.CONFIRMED
     booking.save()
@@ -395,23 +396,22 @@ def booking_assign(request, pk):
     if request.method != 'POST':
         return redirect('bookings:detail', pk=pk)
     booking = get_org_object_or_404(Booking, request, pk=pk)
-    if booking.status in (Booking.Status.DELIVERED, Booking.Status.CANCELLED):
-        messages.error(request, 'Cannot assign vehicle/driver to a delivered or cancelled booking.')
+    if booking.status in (Booking.Status.IN_TRANSIT, Booking.Status.DELIVERED, Booking.Status.CANCELLED):
+        messages.error(request, 'Cannot assign vehicle/driver to an in-transit, delivered, or cancelled booking.')
         return redirect('bookings:detail', pk=booking.pk)
 
-    vehicle_id = request.POST.get('assigned_vehicle', '').strip()
-    driver_id = request.POST.get('assigned_driver', '').strip()
-    vehicle = Vehicle.objects.filter(pk=vehicle_id, organization=booking.organization).first() if vehicle_id else None
-    driver = Driver.objects.filter(pk=driver_id, organization=booking.organization).first() if driver_id else None
+    vehicle = safe_get_by_pk(Vehicle.objects.all(), request.POST.get('assigned_vehicle'), organization=booking.organization)
+    driver = safe_get_by_pk(Driver.objects.all(), request.POST.get('assigned_driver'), organization=booking.organization)
 
     if not vehicle or not driver:
         messages.error(request, 'Select both an available vehicle and an available driver.')
         return redirect('bookings:detail', pk=booking.pk)
-    if not vehicle.is_available_for_trip:
-        messages.error(request, f'Vehicle {vehicle.registration_number} is {vehicle.get_status_display()}.')
-        return redirect('bookings:detail', pk=booking.pk)
-    if not driver.is_available_for_trip:
-        messages.error(request, f'Driver {driver.full_name} is {driver.get_status_display()}.')
+    from trips.models import Trip
+    from trips.services import check_vehicle_and_driver_conflict
+    own_trip = booking.trips.filter(status__in=Trip.ACTIVE_STATUSES).first()
+    conflict_err = check_vehicle_and_driver_conflict(vehicle, driver, exclude_trip_pk=own_trip.pk if own_trip else None)
+    if conflict_err:
+        messages.error(request, conflict_err)
         return redirect('bookings:detail', pk=booking.pk)
 
     booking.assigned_vehicle = vehicle
@@ -456,6 +456,9 @@ def booking_cancel(request, pk):
     if request.method != 'POST':
         return redirect('bookings:detail', pk=pk)
     booking = get_org_object_or_404(Booking, request, pk=pk)
+    if booking.status in (Booking.Status.DELIVERED, Booking.Status.CANCELLED):
+        messages.error(request, 'Delivered or already cancelled bookings cannot be cancelled.')
+        return redirect('bookings:detail', pk=booking.pk)
     if booking.trips.exclude(status='cancelled').exists():
         messages.error(request, 'Cancel active trips before cancelling this booking.')
         return redirect('bookings:detail', pk=booking.pk)

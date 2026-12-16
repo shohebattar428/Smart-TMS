@@ -411,6 +411,7 @@ def track_shipment(request):
         'latest_log': latest_log,
         'freshness': freshness,
         'can_view_telemetry': can_view_telemetry,
+        'gps_points': gps_points,
         'gps_points_json': json.dumps(gps_points),
         'error_message': error_message,
         'page_title': f"Track Shipment | {site.company_name}",

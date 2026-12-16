@@ -4,7 +4,7 @@ from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
 from accounts.permissions import scope_queryset_to_org
-from accounts.utils import parse_date_safe
+from accounts.utils import parse_date_safe, parse_int
 from bookings.models import Booking
 from customers.models import Customer
 from drivers.models import Driver
@@ -70,48 +70,54 @@ def compute_bi_analytics(request, *, preset='all', date_from_str='', date_to_str
     fuel_qs = scope_queryset_to_org(FuelEntry.objects.all(), request)
     maint_qs = scope_queryset_to_org(MaintenanceRecord.objects.all(), request)
 
-    if request.user.is_super_admin and org_id:
-        vehicles_qs = vehicles_qs.filter(organization_id=org_id)
-        drivers_qs = drivers_qs.filter(organization_id=org_id)
-        customers_qs = customers_qs.filter(organization_id=org_id)
-        bookings_qs = bookings_qs.filter(organization_id=org_id)
-        trips_qs = trips_qs.filter(organization_id=org_id)
-        invoices_qs = invoices_qs.filter(organization_id=org_id)
-        expenses_qs = expenses_qs.filter(organization_id=org_id)
-        fuel_qs = fuel_qs.filter(organization_id=org_id)
-        maint_qs = maint_qs.filter(organization_id=org_id)
+    org_pk = parse_int(org_id)
+    branch_pk = parse_int(branch_id)
+    veh_pk = parse_int(vehicle_id)
+    drv_pk = parse_int(driver_id)
+    cust_pk = parse_int(customer_id)
 
-    if branch_id:
-        vehicles_qs = vehicles_qs.filter(branch_id=branch_id)
-        drivers_qs = drivers_qs.filter(branch_id=branch_id)
-        customers_qs = customers_qs.filter(branch_id=branch_id)
-        bookings_qs = bookings_qs.filter(branch_id=branch_id)
-        trips_qs = trips_qs.filter(branch_id=branch_id)
-        invoices_qs = invoices_qs.filter(branch_id=branch_id)
-        expenses_qs = expenses_qs.filter(branch_id=branch_id)
-        fuel_qs = fuel_qs.filter(branch_id=branch_id)
-        maint_qs = maint_qs.filter(branch_id=branch_id)
+    if request.user.is_super_admin and org_pk:
+        vehicles_qs = vehicles_qs.filter(organization_id=org_pk)
+        drivers_qs = drivers_qs.filter(organization_id=org_pk)
+        customers_qs = customers_qs.filter(organization_id=org_pk)
+        bookings_qs = bookings_qs.filter(organization_id=org_pk)
+        trips_qs = trips_qs.filter(organization_id=org_pk)
+        invoices_qs = invoices_qs.filter(organization_id=org_pk)
+        expenses_qs = expenses_qs.filter(organization_id=org_pk)
+        fuel_qs = fuel_qs.filter(organization_id=org_pk)
+        maint_qs = maint_qs.filter(organization_id=org_pk)
 
-    if vehicle_id:
-        bookings_qs = bookings_qs.filter(Q(assigned_vehicle_id=vehicle_id) | Q(trips__vehicle_id=vehicle_id)).distinct()
-        trips_qs = trips_qs.filter(vehicle_id=vehicle_id)
-        invoices_qs = invoices_qs.filter(Q(trip__vehicle_id=vehicle_id) | Q(booking__trips__vehicle_id=vehicle_id)).distinct()
-        expenses_qs = expenses_qs.filter(vehicle_id=vehicle_id)
-        fuel_qs = fuel_qs.filter(vehicle_id=vehicle_id)
-        maint_qs = maint_qs.filter(vehicle_id=vehicle_id)
+    if branch_pk:
+        vehicles_qs = vehicles_qs.filter(branch_id=branch_pk)
+        drivers_qs = drivers_qs.filter(branch_id=branch_pk)
+        customers_qs = customers_qs.filter(branch_id=branch_pk)
+        bookings_qs = bookings_qs.filter(branch_id=branch_pk)
+        trips_qs = trips_qs.filter(branch_id=branch_pk)
+        invoices_qs = invoices_qs.filter(branch_id=branch_pk)
+        expenses_qs = expenses_qs.filter(branch_id=branch_pk)
+        fuel_qs = fuel_qs.filter(branch_id=branch_pk)
+        maint_qs = maint_qs.filter(branch_id=branch_pk)
 
-    if driver_id:
-        bookings_qs = bookings_qs.filter(Q(assigned_driver_id=driver_id) | Q(trips__driver_id=driver_id)).distinct()
-        trips_qs = trips_qs.filter(driver_id=driver_id)
-        invoices_qs = invoices_qs.filter(Q(trip__driver_id=driver_id) | Q(booking__trips__driver_id=driver_id)).distinct()
-        expenses_qs = expenses_qs.filter(trip__driver_id=driver_id)
-        fuel_qs = fuel_qs.filter(driver_id=driver_id)
+    if veh_pk:
+        bookings_qs = bookings_qs.filter(Q(assigned_vehicle_id=veh_pk) | Q(trips__vehicle_id=veh_pk)).distinct()
+        trips_qs = trips_qs.filter(vehicle_id=veh_pk)
+        invoices_qs = invoices_qs.filter(Q(trip__vehicle_id=veh_pk) | Q(booking__trips__vehicle_id=veh_pk)).distinct()
+        expenses_qs = expenses_qs.filter(vehicle_id=veh_pk)
+        fuel_qs = fuel_qs.filter(vehicle_id=veh_pk)
+        maint_qs = maint_qs.filter(vehicle_id=veh_pk)
 
-    if customer_id:
-        bookings_qs = bookings_qs.filter(customer_id=customer_id)
-        trips_qs = trips_qs.filter(booking__customer_id=customer_id)
-        invoices_qs = invoices_qs.filter(customer_id=customer_id)
-        expenses_qs = expenses_qs.filter(trip__booking__customer_id=customer_id)
+    if drv_pk:
+        bookings_qs = bookings_qs.filter(Q(assigned_driver_id=drv_pk) | Q(trips__driver_id=drv_pk)).distinct()
+        trips_qs = trips_qs.filter(driver_id=drv_pk)
+        invoices_qs = invoices_qs.filter(Q(trip__driver_id=drv_pk) | Q(booking__trips__driver_id=drv_pk)).distinct()
+        expenses_qs = expenses_qs.filter(trip__driver_id=drv_pk)
+        fuel_qs = fuel_qs.filter(driver_id=drv_pk)
+
+    if cust_pk:
+        bookings_qs = bookings_qs.filter(customer_id=cust_pk)
+        trips_qs = trips_qs.filter(booking__customer_id=cust_pk)
+        invoices_qs = invoices_qs.filter(customer_id=cust_pk)
+        expenses_qs = expenses_qs.filter(trip__booking__customer_id=cust_pk)
 
     # Apply date filters
     if start_date:

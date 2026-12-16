@@ -17,6 +17,16 @@ from .models import Notification, NotificationDeliveryLog, NotificationPreferenc
 logger = logging.getLogger(__name__)
 
 
+def _sanitize_gateway_error(raw_error):
+    """Strip configured provider tokens/SIDs/URLs before persisting delivery errors."""
+    text = str(raw_error or '')
+    for attr in ('TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'MSG91_AUTH_KEY', 'WHATSAPP_ACCESS_TOKEN', 'BREVO_API_KEY'):
+        val = getattr(settings, attr, '')
+        if val:
+            text = text.replace(str(val), '***')
+    return text[:500]
+
+
 def get_or_create_preference(user):
     """Return or initialize NotificationPreference for a given user."""
     if not user or not getattr(user, 'pk', None):
@@ -397,6 +407,7 @@ def send_sms_reliable(
                     return True, ''
                 raise RuntimeError(f'HTTP {resp.status}')
     except Exception as exc:
+        safe_err = _sanitize_gateway_error(exc)
         _log_delivery(
             channel=Notification.Channel.SMS,
             status=NotificationDeliveryLog.DeliveryStatus.FAILED,
@@ -407,9 +418,9 @@ def send_sms_reliable(
             category=category,
             subject='SMS Notification',
             provider_name=sms_status['provider'],
-            error_message=str(exc),
+            error_message=safe_err,
         )
-        return False, str(exc)
+        return False, safe_err
 
     return False, 'Unsupported SMS provider.'
 
@@ -503,6 +514,7 @@ def send_whatsapp_reliable(
                 return True, ''
             raise RuntimeError(f'HTTP {resp.status}')
     except Exception as exc:
+        safe_err = _sanitize_gateway_error(exc)
         _log_delivery(
             channel=Notification.Channel.WHATSAPP,
             status=NotificationDeliveryLog.DeliveryStatus.FAILED,
@@ -513,9 +525,9 @@ def send_whatsapp_reliable(
             category=category,
             subject='WhatsApp Notification',
             provider_name=wa_status['provider'],
-            error_message=str(exc),
+            error_message=safe_err,
         )
-        return False, str(exc)
+        return False, safe_err
 
 
 def notify_user(
@@ -781,7 +793,7 @@ def generate_system_reminders(organization=None):
 
     # 5. Smart Rule-Based Vehicle Maintenance Predictions
     try:
-        from maintenance.predictor import sync_maintenance_prediction_notifications
+        from maintenance.predictor import run_maintenance_prediction_alerts
         orgs = [organization] if organization is not None else list(
             vehicles_qs.values_list('organization_id', flat=True).distinct()
         )
@@ -789,8 +801,8 @@ def generate_system_reminders(organization=None):
         for o in orgs:
             org_obj = o if hasattr(o, 'pk') else Organization.objects.filter(pk=o).first()
             if org_obj:
-                created += sync_maintenance_prediction_notifications(org_obj)
-    except Exception:
-        pass
+                created += run_maintenance_prediction_alerts(organization=org_obj)
+    except Exception as exc:
+        logger.warning('Failed to generate maintenance prediction reminders: %s', exc)
 
     return created

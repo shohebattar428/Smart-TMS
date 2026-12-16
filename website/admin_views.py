@@ -1,7 +1,9 @@
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
+from django.core.validators import URLValidator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -545,9 +547,18 @@ def admin_website_settings(request):
             'privacy_policy_content', 'terms_conditions_content',
             'meta_title', 'meta_description', 'meta_keywords',
         ]
+        social_fields = {'facebook_url', 'linkedin_url', 'twitter_url', 'instagram_url'}
+        url_validator = URLValidator(schemes=['http', 'https'])
         for fname in text_fields:
             if fname in request.POST:
-                setattr(site, fname, request.POST.get(fname, '').strip())
+                val = request.POST.get(fname, '').strip()
+                if fname in social_fields and val:
+                    try:
+                        url_validator(val)
+                    except ValidationError:
+                        messages.error(request, f"{fname.replace('_', ' ').title()} must be a valid http(s) URL.")
+                        return redirect('website:admin_settings')
+                setattr(site, fname, val)
 
         site.show_demo_metrics = request.POST.get('show_demo_metrics') == 'on'
 

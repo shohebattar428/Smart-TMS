@@ -45,9 +45,11 @@ from accounts.permissions import (
 from accounts.utils import (
     ALLOWED_IMAGE_EXTENSIONS,
     log_activity,
+    safe_get_by_pk,
     validate_uploaded_file,
 )
 from customers.models import Customer
+from drivers.models import Driver
 from organizations.models import Branch, Organization
 
 
@@ -146,6 +148,8 @@ def login_view(request):
         if user is not None:
             if not user.is_active:
                 messages.error(request, 'Your account is deactivated. Contact your administrator.')
+            elif not user.is_super_admin and user.organization_id and not user.organization.is_active:
+                messages.error(request, 'Your organization is currently inactive. Contact platform support.')
             elif requires_email_verification(user):
                 request.session['pending_verify_email'] = (user.email or '').strip().lower()
                 messages.warning(
@@ -243,6 +247,45 @@ def _ensure_customer_profile_for_user(
     return customer, created
 
 
+def _ensure_driver_profile_for_user(
+    user,
+    *,
+    organization=None,
+    branch=None,
+    name='',
+    phone='',
+    email='',
+):
+    """
+    Ensure a Driver user has a linked Driver profile without creating duplicates.
+    Must be called within transaction.atomic() alongside user creation/updates.
+    """
+    if not user or user.effective_role != User.Role.DRIVER:
+        return None, False
+    existing = Driver.objects.filter(user=user).first()
+    if existing:
+        return existing, False
+    target_org = organization or user.organization
+    if target_org is None:
+        raise ValueError('A valid organization is required to create a Driver profile.')
+    display_name = (name or user.get_full_name() or user.username).strip()[:150]
+    clean_mobile = (phone or user.phone or 'Pending').strip()[:20]
+    clean_email = (email or user.email or '').strip()
+    placeholder_licence = f'PENDING-{user.pk}'[:50]
+    driver, created = Driver.objects.get_or_create(
+        user=user,
+        defaults={
+            'organization': target_org,
+            'branch': branch if branch is not None else user.branch,
+            'full_name': display_name,
+            'phone': clean_mobile,
+            'email': clean_email,
+            'licence_number': placeholder_licence,
+        },
+    )
+    return driver, created
+
+
 def register_view(request):
     """Customer self-registration creating both User and Customer profile."""
     if request.user.is_authenticated:
@@ -272,7 +315,7 @@ def register_view(request):
 
         org = None
         if org_id:
-            org = Organization.objects.filter(pk=org_id, is_active=True).first()
+            org = safe_get_by_pk(Organization.objects.filter(is_active=True), org_id)
         elif organizations.count() == 1:
             org = organizations.first()
         if org is None:
@@ -361,6 +404,7 @@ def profile_view(request):
         if email_changed:
             user.email_verified = False
             user.two_factor_enabled = False
+            request.session.pop('pending_verify_email', None)
         if two_factor_req:
             if not email or not user.email_verified or email_changed:
                 messages.warning(
@@ -519,21 +563,22 @@ def user_create(request):
                 org = None
                 if request.user.is_super_admin:
                     if org_id:
-                        org = Organization.objects.filter(pk=org_id).first()
+                        org = safe_get_by_pk(Organization.objects.filter(is_active=True), org_id)
                     else:
                         org = get_target_organization_for_create(request)
                 else:
                     org = request.user.organization
 
-                if role == User.Role.CUSTOMER and org is None:
+                if role in (User.Role.CUSTOMER, User.Role.DRIVER) and org is None:
+                    role_label = 'Customer' if role == User.Role.CUSTOMER else 'Driver'
                     messages.error(
                         request,
-                        'Please select or create an active organization before creating a Customer account.',
+                        f'Please select or create an active organization before creating a {role_label} account.',
                     )
                 else:
                     branch = None
                     if branch_id and org:
-                        branch = Branch.objects.filter(pk=branch_id, organization=org).first()
+                        branch = safe_get_by_pk(Branch.objects.all(), branch_id, organization=org)
 
                     with transaction.atomic():
                         new_user = User.objects.create_user(
@@ -553,6 +598,15 @@ def user_create(request):
                             new_user.save()
                         if role == User.Role.CUSTOMER:
                             _ensure_customer_profile_for_user(
+                                new_user,
+                                organization=org,
+                                branch=branch,
+                                name=f'{first_name} {last_name}'.strip(),
+                                phone=phone,
+                                email=email,
+                            )
+                        elif role == User.Role.DRIVER:
+                            _ensure_driver_profile_for_user(
                                 new_user,
                                 organization=org,
                                 branch=branch,
@@ -627,6 +681,10 @@ def user_edit(request, pk):
                 messages.error(request, 'Cannot deactivate or demote the last active Super Admin.')
                 return redirect('accounts:user_edit', pk=target.pk)
 
+        if target.pk == request.user.pk and not is_active:
+            messages.error(request, 'You cannot deactivate your own logged-in account.')
+            return redirect('accounts:user_edit', pk=target.pk)
+
         valid, err = validate_uploaded_file(profile_image, allowed_extensions=ALLOWED_IMAGE_EXTENSIONS)
         if not valid:
             messages.error(request, err)
@@ -634,11 +692,17 @@ def user_edit(request, pk):
 
         next_org = target.organization
         if request.user.is_super_admin:
-            next_org = Organization.objects.filter(pk=org_id).first() if org_id else None
+            next_org = safe_get_by_pk(Organization.objects.filter(is_active=True), org_id) if org_id else None
         if new_role == User.Role.CUSTOMER and next_org is None and not Customer.objects.filter(user=target).exists():
             messages.error(
                 request,
                 'Please assign an organization before setting this account to the Customer role.',
+            )
+            return redirect('accounts:user_edit', pk=target.pk)
+        if new_role == User.Role.DRIVER and next_org is None and not Driver.objects.filter(user=target).exists():
+            messages.error(
+                request,
+                'Please assign an organization before setting this account to the Driver role.',
             )
             return redirect('accounts:user_edit', pk=target.pk)
 
@@ -657,7 +721,7 @@ def user_edit(request, pk):
             target.organization = next_org
 
             if branch_id and target.organization:
-                target.branch = Branch.objects.filter(pk=branch_id, organization=target.organization).first()
+                target.branch = safe_get_by_pk(Branch.objects.all(), branch_id, organization=target.organization)
             elif not branch_id:
                 target.branch = None
 
@@ -669,6 +733,15 @@ def user_edit(request, pk):
 
             if new_role == User.Role.CUSTOMER:
                 _ensure_customer_profile_for_user(
+                    target,
+                    organization=target.organization,
+                    branch=target.branch,
+                    name=f'{first_name} {last_name}'.strip(),
+                    phone=phone,
+                    email=email,
+                )
+            elif new_role == User.Role.DRIVER:
+                _ensure_driver_profile_for_user(
                     target,
                     organization=target.organization,
                     branch=target.branch,

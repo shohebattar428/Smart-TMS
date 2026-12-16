@@ -151,7 +151,7 @@ class Invoice(models.Model):
         if self.status != self.Status.CANCELLED:
             if self.status == self.Status.DRAFT and (self.paid_amount or Decimal('0.00')) == Decimal('0.00'):
                 pass
-            elif self.pending_amount == Decimal('0.00') and self.total_amount > Decimal('0.00'):
+            elif self.pending_amount == Decimal('0.00'):
                 self.status = self.Status.PAID
             elif (self.paid_amount or Decimal('0.00')) > Decimal('0.00'):
                 self.status = self.Status.PARTIALLY_PAID
@@ -355,7 +355,12 @@ def record_customer_payment_atomic(*, invoice=None, booking=None, customer, orga
             invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
             if invoice.status == Invoice.Status.CANCELLED:
                 raise ValueError('Cannot record payment for a cancelled invoice.')
-            if payment_category != Payment.Category.REFUND and amount > invoice.pending_amount:
+            if payment_category == Payment.Category.REFUND:
+                if amount > invoice.paid_amount:
+                    raise ValueError(
+                        f'Refund amount ({amount}) exceeds total paid on invoice ({invoice.paid_amount}).'
+                    )
+            elif amount > invoice.pending_amount:
                 raise ValueError(
                     f'Payment amount ({amount}) exceeds pending invoice balance ({invoice.pending_amount}).'
                 )
@@ -367,9 +372,13 @@ def record_customer_payment_atomic(*, invoice=None, booking=None, customer, orga
             if invoice is None:
                 if locked_booking.status == Booking.Status.CANCELLED:
                     raise ValueError('Cannot record payment for a cancelled booking.')
-                if (
-                    payment_category != Payment.Category.REFUND
-                    and not booking_initial_advance_included
+                if payment_category == Payment.Category.REFUND:
+                    if amount > locked_booking.advance_amount:
+                        raise ValueError(
+                            f'Refund amount ({amount}) exceeds recorded booking advance ({locked_booking.advance_amount}).'
+                        )
+                elif (
+                    not booking_initial_advance_included
                     and amount > locked_booking.remaining_balance
                 ):
                     raise ValueError(

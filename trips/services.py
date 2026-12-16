@@ -8,6 +8,7 @@ from accounts.models import ActivityLog
 from accounts.utils import decode_base64_image, log_activity, validate_uploaded_file, ALLOWED_IMAGE_EXTENSIONS
 from bookings.models import Booking
 from drivers.models import Driver
+from maintenance.models import MaintenanceRecord
 from notifications.models import Notification
 from notifications.services import notify_org_staff, notify_user
 from trips.models import Trip, TripLocationLog, VehicleGPSTracker
@@ -25,6 +26,9 @@ def check_vehicle_and_driver_conflict(vehicle, driver, exclude_trip_pk=None):
         exclude_trip_pk is None or not Trip.objects.filter(pk=exclude_trip_pk, driver=driver, status__in=Trip.ACTIVE_STATUSES).exists()
     ):
         return f'Driver {driver.full_name} is currently {driver.get_status_display()} and unavailable.'
+
+    if driver.is_licence_expired:
+        return f'Driver {driver.full_name} has an expired driving licence ({driver.licence_expiry}) and cannot be dispatched.'
 
     veh_qs = Trip.objects.filter(vehicle=vehicle, status__in=Trip.ACTIVE_STATUSES)
     drv_qs = Trip.objects.filter(driver=driver, status__in=Trip.ACTIVE_STATUSES)
@@ -126,8 +130,12 @@ def start_trip_atomic(trip, starting_km=None, user=None, request=None):
         vehicle = Vehicle.objects.select_for_update().get(pk=trip.vehicle_id)
         driver = Driver.objects.select_for_update().get(pk=trip.driver_id)
 
-        if vehicle.status == Vehicle.Status.MAINTENANCE or vehicle.status == Vehicle.Status.INACTIVE:
+        if vehicle.status in (Vehicle.Status.MAINTENANCE, Vehicle.Status.INACTIVE, Vehicle.Status.ON_TRIP):
             raise ValueError(f'Vehicle {vehicle.registration_number} is {vehicle.get_status_display()} and cannot start.')
+        if driver.status in (Driver.Status.ON_LEAVE, Driver.Status.INACTIVE, Driver.Status.ON_TRIP):
+            raise ValueError(f'Driver {driver.full_name} is {driver.get_status_display()} and cannot start.')
+        if driver.is_licence_expired:
+            raise ValueError(f'Driver {driver.full_name} has an expired driving licence ({driver.licence_expiry}) and cannot start a trip.')
         if Trip.objects.filter(vehicle=vehicle, status__in=Trip.ACTIVE_STATUSES).exclude(pk=trip.pk).exclude(status=Trip.Status.SCHEDULED).exists():
             raise ValueError(f'Vehicle {vehicle.registration_number} is already active on another trip.')
         if Trip.objects.filter(driver=driver, status__in=Trip.ACTIVE_STATUSES).exclude(pk=trip.pk).exclude(status=Trip.Status.SCHEDULED).exists():
@@ -214,7 +222,11 @@ def complete_trip_atomic(trip, *, ending_km, unloading_details='', delivery_proo
             vehicle.current_odometer = ending_km
         if not Trip.objects.filter(vehicle=vehicle, status__in=Trip.ACTIVE_STATUSES).exclude(pk=trip.pk).exists():
             if vehicle.status == Vehicle.Status.ON_TRIP:
-                vehicle.status = Vehicle.Status.AVAILABLE
+                has_active_maint = MaintenanceRecord.objects.filter(
+                    vehicle=vehicle,
+                    status=MaintenanceRecord.Status.IN_PROGRESS,
+                ).exists()
+                vehicle.status = Vehicle.Status.MAINTENANCE if has_active_maint else Vehicle.Status.AVAILABLE
         vehicle.save(update_fields=['current_odometer', 'status', 'updated_at'])
 
         # Re-evaluate rule-based maintenance predictions after trip odometer update
@@ -284,7 +296,11 @@ def cancel_trip_atomic(trip, user=None, request=None):
         if vehicle.status == Vehicle.Status.ON_TRIP and not Trip.objects.filter(
             vehicle=vehicle, status__in=[Trip.Status.IN_TRANSIT, Trip.Status.LOADING, Trip.Status.UNLOADING]
         ).exists():
-            vehicle.status = Vehicle.Status.AVAILABLE
+            has_active_maint = MaintenanceRecord.objects.filter(
+                vehicle=vehicle,
+                status=MaintenanceRecord.Status.IN_PROGRESS,
+            ).exists()
+            vehicle.status = Vehicle.Status.MAINTENANCE if has_active_maint else Vehicle.Status.AVAILABLE
             vehicle.save(update_fields=['status', 'updated_at'])
 
         driver = Driver.objects.select_for_update().get(pk=trip.driver_id)
@@ -293,6 +309,17 @@ def cancel_trip_atomic(trip, user=None, request=None):
         ).exists():
             driver.status = Driver.Status.AVAILABLE
             driver.save(update_fields=['status', 'updated_at'])
+
+        booking = trip.booking
+        if booking and booking.status == Booking.Status.IN_TRANSIT and not booking.trips.filter(
+            status__in=[Trip.Status.IN_TRANSIT, Trip.Status.LOADING, Trip.Status.UNLOADING]
+        ).exclude(pk=trip.pk).exists():
+            booking.status = (
+                Booking.Status.VEHICLE_ASSIGNED
+                if (booking.assigned_vehicle_id or booking.assigned_driver_id)
+                else Booking.Status.CONFIRMED
+            )
+            booking.save(update_fields=['status', 'updated_at'])
 
         log_activity(request, ActivityLog.Action.STATUS_CHANGE, 'trips', f'Cancelled trip {trip.trip_id}', obj=trip, user=user)
         return trip

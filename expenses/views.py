@@ -19,6 +19,8 @@ from accounts.utils import (
     log_activity,
     parse_date_safe,
     parse_decimal,
+    parse_int,
+    safe_get_by_pk,
     validate_uploaded_file,
 )
 from expenses.models import Expense
@@ -52,9 +54,11 @@ def expense_list(request):
     if category:
         qs = qs.filter(category=category)
     if vehicle_id:
-        qs = qs.filter(vehicle_id=vehicle_id)
+        veh_pk = parse_int(vehicle_id)
+        qs = qs.filter(vehicle_id=veh_pk) if veh_pk is not None else qs.none()
     if trip_id:
-        qs = qs.filter(trip_id=trip_id)
+        trip_pk = parse_int(trip_id)
+        qs = qs.filter(trip_id=trip_pk) if trip_pk is not None else qs.none()
     if df_parsed:
         qs = qs.filter(expense_date__gte=df_parsed)
     if dt_parsed:
@@ -94,30 +98,41 @@ def expense_create(request):
     if request.method == 'POST':
         org = get_target_organization_for_create(request)
         if request.user.is_super_admin and request.POST.get('organization'):
-            org = Organization.objects.filter(pk=request.POST.get('organization'), is_active=True).first() or org
+            org = safe_get_by_pk(Organization.objects.filter(is_active=True), request.POST.get('organization')) or org
 
         vehicle_id = request.POST.get('vehicle', '').strip()
         trip_id = request.POST.get('trip', '').strip()
-        trip = trips.filter(pk=trip_id).first() if trip_id else None
-        vehicle = vehicles.filter(pk=vehicle_id).first() if vehicle_id else (trip.vehicle if trip else None)
+        trip = safe_get_by_pk(trips, trip_id) if trip_id else None
+        vehicle = safe_get_by_pk(vehicles, vehicle_id) if vehicle_id else (trip.vehicle if trip else None)
         if not org and vehicle:
             org = vehicle.organization
         if not org and trip:
             org = trip.organization
 
-        category = request.POST.get('category', Expense.Category.OTHER)
+        category = request.POST.get('category', Expense.Category.OTHER).strip()
+        if category not in Expense.Category.values:
+            category = Expense.Category.OTHER
         amount = parse_decimal(request.POST.get('amount'))
-        expense_date = request.POST.get('expense_date', '').strip() or timezone.localdate().isoformat()
-        payment_method = request.POST.get('payment_method', Expense.PaymentMethod.CASH)
+        exp_date_raw = request.POST.get('expense_date', '').strip()
+        expense_date = parse_date_safe(exp_date_raw) if exp_date_raw else timezone.localdate()
+        payment_method = request.POST.get('payment_method', Expense.PaymentMethod.CASH).strip()
+        if payment_method not in Expense.PaymentMethod.values:
+            payment_method = Expense.PaymentMethod.CASH
         reference_number = request.POST.get('reference_number', '').strip()
         description = request.POST.get('description', '').strip()
         branch_id = request.POST.get('branch', '').strip()
-        branch = Branch.objects.filter(pk=branch_id, organization=org).first() if branch_id and org else (vehicle.branch if vehicle else None)
+        branch = safe_get_by_pk(Branch.objects.all(), branch_id, organization=org) if branch_id and org else (vehicle.branch if vehicle else None)
         receipt = request.FILES.get('receipt')
 
         ok_file, err_file = validate_uploaded_file(receipt, ALLOWED_DOCUMENT_EXTENSIONS)
         if not org:
             messages.error(request, 'Please select an organization.')
+        elif vehicle and vehicle.organization_id != org.pk:
+            messages.error(request, 'Selected vehicle does not belong to the chosen organization.')
+        elif trip and trip.organization_id != org.pk:
+            messages.error(request, 'Selected trip does not belong to the chosen organization.')
+        elif expense_date is None:
+            messages.error(request, 'Enter a valid YYYY-MM-DD expense date.')
         elif amount is None or amount <= 0:
             messages.error(request, 'Expense amount must be greater than zero.')
         elif not ok_file:
@@ -166,23 +181,29 @@ def expense_edit(request, pk):
 
     if request.method == 'POST':
         amount = parse_decimal(request.POST.get('amount'))
+        exp_date_raw = request.POST.get('expense_date', '').strip()
+        parsed_date = parse_date_safe(exp_date_raw) if exp_date_raw else exp.expense_date
         receipt = request.FILES.get('receipt')
         ok_file, err_file = validate_uploaded_file(receipt, ALLOWED_DOCUMENT_EXTENSIONS)
         if amount is None or amount <= 0:
             messages.error(request, 'Expense amount must be greater than zero.')
+        elif parsed_date is None:
+            messages.error(request, 'Enter a valid YYYY-MM-DD expense date.')
         elif not ok_file:
             messages.error(request, err_file)
         else:
             vehicle_id = request.POST.get('vehicle', '').strip()
             trip_id = request.POST.get('trip', '').strip()
             branch_id = request.POST.get('branch', '').strip()
-            exp.category = request.POST.get('category', exp.category)
-            exp.vehicle = vehicles.filter(pk=vehicle_id).first() if vehicle_id else None
-            exp.trip = trips.filter(pk=trip_id).first() if trip_id else None
-            exp.branch = branches.filter(pk=branch_id).first() if branch_id else None
+            cat_val = request.POST.get('category', exp.category).strip()
+            pm_val = request.POST.get('payment_method', exp.payment_method).strip()
+            exp.category = cat_val if cat_val in Expense.Category.values else exp.category
+            exp.vehicle = safe_get_by_pk(vehicles, vehicle_id) if vehicle_id else None
+            exp.trip = safe_get_by_pk(trips, trip_id) if trip_id else None
+            exp.branch = safe_get_by_pk(branches, branch_id) if branch_id else None
             exp.amount = amount
-            exp.expense_date = request.POST.get('expense_date') or exp.expense_date
-            exp.payment_method = request.POST.get('payment_method', exp.payment_method)
+            exp.expense_date = parsed_date
+            exp.payment_method = pm_val if pm_val in Expense.PaymentMethod.values else exp.payment_method
             exp.reference_number = request.POST.get('reference_number', '').strip()
             exp.description = request.POST.get('description', '').strip()
             if receipt:

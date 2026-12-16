@@ -19,6 +19,7 @@ from accounts.permissions import (
 from accounts.utils import (
     ALLOWED_DOCUMENT_EXTENSIONS,
     log_activity,
+    parse_date_safe,
     parse_decimal,
     parse_int,
     safe_get_by_pk,
@@ -28,6 +29,7 @@ from expenses.models import sync_maintenance_expense
 from maintenance.models import MaintenanceRecord, MaintenanceRuleConfig
 from maintenance.predictor import (
     ensure_org_rules,
+    evaluate_and_notify_vehicle,
     evaluate_vehicle_predictions,
     get_repeated_issue_vehicles,
     run_maintenance_prediction_alerts,
@@ -43,7 +45,7 @@ def _sync_vehicle_maintenance_status(vehicle):
         status=MaintenanceRecord.Status.IN_PROGRESS,
     ).exists()
     if has_active_maint:
-        if vehicle.status != Vehicle.Status.ON_TRIP:
+        if vehicle.status not in (Vehicle.Status.ON_TRIP, Vehicle.Status.INACTIVE):
             vehicle.status = Vehicle.Status.MAINTENANCE
             vehicle.save(update_fields=['status', 'updated_at'])
     else:
@@ -73,13 +75,14 @@ def maintenance_list(request):
             | Q(description__icontains=q)
         )
     if vehicle_id:
-        qs = qs.filter(vehicle_id=vehicle_id)
+        veh_pk = parse_int(vehicle_id)
+        qs = qs.filter(vehicle_id=veh_pk) if veh_pk is not None else qs.none()
     if mtype:
         qs = qs.filter(maintenance_type=mtype)
     if status:
         qs = qs.filter(status=status)
     if upcoming == '1':
-        cutoff = date.today() + timedelta(days=30)
+        cutoff = timezone.localdate() + timedelta(days=30)
         qs = qs.filter(next_service_date__isnull=False, next_service_date__lte=cutoff)
 
     total_cost = qs.aggregate(total=Sum('service_cost'))['total'] or Decimal('0.00')
@@ -107,8 +110,11 @@ def maintenance_create(request):
 
     if request.method == 'POST':
         vehicle = safe_get_by_pk(vehicles, request.POST.get('vehicle'))
-        maintenance_type = request.POST.get('maintenance_type', MaintenanceRecord.MaintenanceType.SERVICING)
-        service_date = request.POST.get('service_date', '').strip() or timezone.localdate().isoformat()
+        maintenance_type = request.POST.get('maintenance_type', MaintenanceRecord.MaintenanceType.SERVICING).strip()
+        if maintenance_type not in MaintenanceRecord.MaintenanceType.values:
+            maintenance_type = MaintenanceRecord.MaintenanceType.SERVICING
+        service_date_raw = request.POST.get('service_date', '').strip()
+        service_date = parse_date_safe(service_date_raw) if service_date_raw else timezone.localdate()
         odo_str = request.POST.get('odometer_reading', '').strip()
         odometer = parse_int(odo_str) if odo_str else None
         garage_name = request.POST.get('garage_name', '').strip()
@@ -118,15 +124,22 @@ def maintenance_create(request):
         spare_parts_details = request.POST.get('spare_parts_details', '').strip()
         description = request.POST.get('description', '').strip()
         service_cost = parse_decimal(request.POST.get('service_cost'), '0.00')
-        next_service_date = request.POST.get('next_service_date', '').strip() or None
+        next_date_raw = request.POST.get('next_service_date', '').strip()
+        next_service_date = parse_date_safe(next_date_raw) if next_date_raw else None
         next_km_str = request.POST.get('next_service_km', '').strip()
         next_service_km = parse_int(next_km_str) if next_km_str else None
-        status = request.POST.get('status', MaintenanceRecord.Status.COMPLETED)
+        status = request.POST.get('status', MaintenanceRecord.Status.COMPLETED).strip()
+        if status not in MaintenanceRecord.Status.values:
+            status = MaintenanceRecord.Status.COMPLETED
         receipt = request.FILES.get('receipt')
 
         ok_file, err_file = validate_uploaded_file(receipt, ALLOWED_DOCUMENT_EXTENSIONS)
         if not vehicle or not garage_name:
             messages.error(request, 'Vehicle and garage name are required.')
+        elif service_date is None or (next_date_raw and next_service_date is None):
+            messages.error(request, 'Enter valid YYYY-MM-DD maintenance dates.')
+        elif (odo_str and (odometer is None or odometer < 0)) or (next_km_str and (next_service_km is None or next_service_km < 0)):
+            messages.error(request, 'Odometer and next service KM must be non-negative whole numbers.')
         elif service_cost is None or service_cost < 0:
             messages.error(request, 'Enter a valid non-negative service cost.')
         elif not ok_file:
@@ -158,6 +171,7 @@ def maintenance_create(request):
                     vehicle.current_odometer = odometer
                     vehicle.save(update_fields=['current_odometer', 'updated_at'])
                 _sync_vehicle_maintenance_status(vehicle)
+                evaluate_and_notify_vehicle(vehicle)
                 log_activity(request, ActivityLog.Action.CREATE, 'maintenance', f'Recorded maintenance for {vehicle.registration_number}', obj=rec)
             messages.success(request, f'Maintenance record saved for {vehicle.registration_number}.')
             return redirect('maintenance:list')
@@ -177,25 +191,44 @@ def maintenance_edit(request, pk):
     vehicles = scope_queryset_to_org(Vehicle.objects.filter(organization=rec.organization), request)
 
     if request.method == 'POST':
+        old_vehicle = rec.vehicle
         vehicle = safe_get_by_pk(vehicles, request.POST.get('vehicle'))
         garage_name = request.POST.get('garage_name', '').strip()
         service_cost = parse_decimal(request.POST.get('service_cost'), '0.00')
+        service_date_raw = request.POST.get('service_date', '').strip()
+        parsed_service_date = parse_date_safe(service_date_raw) if service_date_raw else rec.service_date
+        next_date_raw = request.POST.get('next_service_date', '').strip()
+        parsed_next_date = parse_date_safe(next_date_raw) if next_date_raw else None
+        odo_str = request.POST.get('odometer_reading', '').strip()
+        parsed_odo = parse_int(odo_str) if odo_str else None
+        next_km_str = request.POST.get('next_service_km', '').strip()
+        parsed_next_km = parse_int(next_km_str) if next_km_str else None
         receipt = request.FILES.get('receipt')
         ok_file, err_file = validate_uploaded_file(receipt, ALLOWED_DOCUMENT_EXTENSIONS)
 
         if not vehicle or not garage_name:
             messages.error(request, 'Vehicle and garage name are required.')
+        elif parsed_service_date is None or (next_date_raw and parsed_next_date is None):
+            messages.error(request, 'Enter valid YYYY-MM-DD maintenance dates.')
+        elif (odo_str and (parsed_odo is None or parsed_odo < 0)) or (next_km_str and (parsed_next_km is None or parsed_next_km < 0)):
+            messages.error(request, 'Odometer and next service KM must be non-negative whole numbers.')
         elif service_cost is None or service_cost < 0:
             messages.error(request, 'Invalid service cost.')
         elif not ok_file:
             messages.error(request, err_file)
         else:
+            mtype_val = request.POST.get('maintenance_type', rec.maintenance_type).strip()
+            if mtype_val not in MaintenanceRecord.MaintenanceType.values:
+                mtype_val = rec.maintenance_type
+            status_val = request.POST.get('status', rec.status).strip()
+            if status_val not in MaintenanceRecord.Status.values:
+                status_val = rec.status
             with transaction.atomic():
                 rec.vehicle = vehicle
-                rec.maintenance_type = request.POST.get('maintenance_type', rec.maintenance_type)
-                rec.service_date = request.POST.get('service_date') or rec.service_date
-                odo_str = request.POST.get('odometer_reading', '').strip()
-                rec.odometer_reading = parse_int(odo_str) if odo_str else None
+                rec.branch = vehicle.branch
+                rec.maintenance_type = mtype_val
+                rec.service_date = parsed_service_date
+                rec.odometer_reading = parsed_odo
                 rec.garage_name = garage_name
                 rec.garage_contact = request.POST.get('garage_contact', '').strip()
                 rec.oil_change_details = request.POST.get('oil_change_details', '').strip()
@@ -203,15 +236,20 @@ def maintenance_edit(request, pk):
                 rec.spare_parts_details = request.POST.get('spare_parts_details', '').strip()
                 rec.description = request.POST.get('description', '').strip()
                 rec.service_cost = service_cost
-                rec.next_service_date = request.POST.get('next_service_date', '').strip() or None
-                next_km_str = request.POST.get('next_service_km', '').strip()
-                rec.next_service_km = parse_int(next_km_str) if next_km_str else None
-                rec.status = request.POST.get('status', rec.status)
+                rec.next_service_date = parsed_next_date
+                rec.next_service_km = parsed_next_km
+                rec.status = status_val
                 if receipt:
                     rec.receipt = receipt
                 rec.save()
                 sync_maintenance_expense(rec, user=request.user)
+                if parsed_odo and parsed_odo > vehicle.current_odometer:
+                    vehicle.current_odometer = parsed_odo
+                    vehicle.save(update_fields=['current_odometer', 'updated_at'])
+                if old_vehicle.pk != vehicle.pk:
+                    _sync_vehicle_maintenance_status(old_vehicle)
                 _sync_vehicle_maintenance_status(vehicle)
+                evaluate_and_notify_vehicle(vehicle)
                 log_activity(request, ActivityLog.Action.UPDATE, 'maintenance', f'Updated maintenance #{rec.pk}', obj=rec)
             messages.success(request, 'Maintenance record updated.')
             return redirect('maintenance:list')
@@ -325,9 +363,9 @@ def save_maintenance_rules(request):
     if request.method != 'POST':
         return redirect('maintenance:predictions')
     org = get_active_organization(request)
-    if not org:
+    if not org and request.user.is_super_admin:
         from organizations.models import Organization
-        org = Organization.objects.filter(pk=request.POST.get('organization_id')).first()
+        org = safe_get_by_pk(Organization.objects.filter(is_active=True), request.POST.get('organization_id'))
     if not org:
         messages.error(request, 'Select an organization to configure maintenance thresholds.')
         return redirect('maintenance:predictions')

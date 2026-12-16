@@ -145,9 +145,11 @@
 {% if booking and can_view_telemetry %}
 <script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
 <script src="{% static 'js/smart_tms_maps.js' %}"></script>
+{{ gps_points|json_script:"website-track-gps-points" }}
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-  const pts = {{ gps_points_json|safe }};
+  const ptsEl = document.getElementById('website-track-gps-points');
+  const pts = ptsEl ? JSON.parse(ptsEl.textContent) : [];
   if (window.SmartTMSMaps) {
     window.SmartTMSMaps.initRouteMap('websitePublicTrackMap', pts, {
       pickupLat: '{{ booking.pickup_lat|default:"" }}',

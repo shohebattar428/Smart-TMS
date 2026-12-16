@@ -1,9 +1,12 @@
 from datetime import date, timedelta
 from decimal import Decimal
 import json
+import logging
 from django.conf import settings
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 from accounts.models import User
 from accounts.permissions import FINANCE_ROLES, OPERATIONS_ROLES, STAFF_ROLES, scope_queryset_to_org
@@ -54,12 +57,12 @@ def _detect_intent(question_text):
         if 'vehicle' in q or 'truck' in q or 'highest' in q or 'most profitable' in q:
             return 'top_vehicle_profit'
         return 'net_profit_month'
+    if 'pending' in q or 'outstanding' in q or 'receivable' in q or 'due payment' in q or 'owe' in q or 'invoice' in q:
+        return 'pending_customers'
     if 'maintenance' in q or 'service' in q or 'repair' in q or 'expiry' in q or 'due' in q:
         if 'highest' in q or 'cost' in q or 'expense' in q or 'most' in q:
             return 'top_maintenance_vehicle'
         return 'vehicles_needing_maintenance'
-    if 'pending' in q or 'outstanding' in q or 'receivable' in q or 'due payment' in q or 'owe' in q or 'invoice' in q:
-        return 'pending_customers'
     if 'driver' in q:
         return 'top_drivers'
     if 'trip' in q or 'completed' in q or 'booking' in q or 'shipment' in q:
@@ -165,7 +168,14 @@ def _execute_staff_intent(request, intent):
     prev_start, prev_end = _month_bounds(prev_ref)
 
     # Transport Manager cannot view company-wide finance-only customer receivables or company net profit/cash summaries
-    finance_only_intents = ('revenue_month', 'net_profit_month', 'pending_customers', 'monthly_summary', 'compare_months')
+    finance_only_intents = (
+        'revenue_month',
+        'net_profit_month',
+        'top_vehicle_profit',
+        'pending_customers',
+        'monthly_summary',
+        'compare_months',
+    )
     if role == User.Role.TRANSPORT_MANAGER and intent in finance_only_intents:
         return {
             'answer': 'Financial revenue, customer receivables, and company net profit reports require Accountant, Admin, or Super Admin access. As Transport Manager, you can ask about trips, vehicles, drivers, or maintenance.',
@@ -409,8 +419,8 @@ def _refine_with_gemini(question, base_result):
         text = (getattr(response, 'text', '') or '').strip()
         if text:
             return text, ChatMessage.Provider.GEMINI
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning('Gemini assistant fallback activated: %s', exc)
     return base_result['answer'], ChatMessage.Provider.RULE_BASED
 
 

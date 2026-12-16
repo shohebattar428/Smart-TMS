@@ -1,10 +1,14 @@
 import base64
+import ipaddress
+import logging
 import os
 import uuid
 from decimal import Decimal, InvalidOperation
 from django.core.files.base import ContentFile
 from django.utils.dateparse import parse_date
 from accounts.models import ActivityLog
+
+logger = logging.getLogger(__name__)
 
 
 ALLOWED_IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
@@ -87,9 +91,13 @@ def get_client_ip(request):
     if not request:
         return None
     xff = request.META.get('HTTP_X_FORWARDED_FOR')
-    if xff:
-        return xff.split(',')[0].strip()
-    return request.META.get('REMOTE_ADDR')
+    raw_ip = xff.split(',')[0].strip() if xff else request.META.get('REMOTE_ADDR')
+    if not raw_ip:
+        return None
+    try:
+        return str(ipaddress.ip_address(raw_ip.strip()))
+    except ValueError:
+        return None
 
 
 def log_activity(request, action, module, description='', obj=None, organization=None, user=None):
@@ -104,13 +112,16 @@ def log_activity(request, action, module, description='', obj=None, organization
     if org is None and actor is not None and getattr(actor, 'organization_id', None):
         org = actor.organization
 
-    ActivityLog.objects.create(
-        user=actor,
-        organization=org,
-        action=action,
-        module=module,
-        object_id=str(getattr(obj, 'pk', '') or ''),
-        object_repr=str(obj)[:255] if obj is not None else '',
-        description=description,
-        ip_address=get_client_ip(request),
-    )
+    try:
+        ActivityLog.objects.create(
+            user=actor,
+            organization=org,
+            action=action,
+            module=module,
+            object_id=str(getattr(obj, 'pk', '') or ''),
+            object_repr=str(obj)[:255] if obj is not None else '',
+            description=description,
+            ip_address=get_client_ip(request),
+        )
+    except Exception as exc:
+        logger.warning('Failed to write ActivityLog for module %s: %s', module, exc)

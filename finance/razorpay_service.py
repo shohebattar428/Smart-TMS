@@ -320,6 +320,8 @@ def verify_and_capture_checkout_payment(
                     failure_reason=err_desc,
                 )
                 raise ValueError(err_desc)
+            if gw_status and gw_status != 'captured':
+                raise ValueError(f'Payment is not captured yet (gateway status: {gw_status}).')
     except razorpay.errors.BadRequestError as exc:
         raise ValueError(f'Razorpay gateway rejected payment verification: {exc}')
 
@@ -493,7 +495,7 @@ def process_razorpay_webhook_event(raw_body: bytes, signature: str, event_id_hea
     try:
         if event_type in ('payment.captured', 'order.paid'):
             amt = summary.get('amount')
-            if amt and int(amt) != tx.amount_paise:
+            if amt is not None and int(amt) != tx.amount_paise:
                 raise ValueError('Webhook captured amount mismatch.')
             if not payment_id:
                 raise ValueError('Webhook missing payment ID.')
@@ -533,6 +535,19 @@ def process_razorpay_webhook_event(raw_body: bytes, signature: str, event_id_hea
                 locked = RazorpayTransaction.objects.select_for_update().get(pk=tx.pk)
                 locked.gateway_status = RazorpayTransaction.GatewayStatus.REFUNDED
                 locked.save(update_fields=['gateway_status', 'updated_at'])
+                if locked.payment_id:
+                    linked_pay = Payment.objects.select_for_update().get(pk=locked.payment_id)
+                    if linked_pay.status != Payment.Status.REFUNDED:
+                        linked_pay.status = Payment.Status.REFUNDED
+                        linked_pay.save(update_fields=['status', 'updated_at'])
+                        if linked_pay.invoice_id:
+                            inv = Invoice.objects.select_for_update().get(pk=linked_pay.invoice_id)
+                            inv.sync_payments()
+                            inv.save()
+                        if linked_pay.booking_id:
+                            bk = Booking.objects.select_for_update().get(pk=linked_pay.booking_id)
+                            bk.sync_payments()
+                            bk.save(update_fields=['advance_amount', 'remaining_balance', 'updated_at'])
             proc_status = 'processed'
 
         else:

@@ -17,11 +17,15 @@ from accounts.utils import (
     ALLOWED_DOCUMENT_EXTENSIONS,
     ALLOWED_IMAGE_EXTENSIONS,
     log_activity,
+    parse_date_safe,
     parse_decimal,
     parse_int,
+    safe_get_by_pk,
     validate_uploaded_file,
 )
+from maintenance.models import MaintenanceRecord
 from organizations.models import Branch, Organization
+from trips.models import Trip
 from vehicles.models import Vehicle
 
 
@@ -76,27 +80,50 @@ def vehicle_list(request):
     })
 
 
-def _extract_vehicle_data(request, org):
+def _extract_vehicle_data(request, org, existing_vehicle=None):
     reg_no = request.POST.get('registration_number', '').strip().upper()
     name = request.POST.get('name', '').strip()
-    vehicle_type = request.POST.get('vehicle_type', Vehicle.VehicleType.TRUCK)
+    vehicle_type = request.POST.get('vehicle_type', Vehicle.VehicleType.TRUCK).strip()
+    if vehicle_type not in Vehicle.VehicleType.values:
+        vehicle_type = Vehicle.VehicleType.TRUCK
     brand = request.POST.get('brand', '').strip()
     model_name = request.POST.get('model_name', '').strip()
-    mfg_year = parse_int(request.POST.get('manufacturing_year'))
-    ownership_type = request.POST.get('ownership_type', Vehicle.OwnershipType.OWN)
+    mfg_raw = request.POST.get('manufacturing_year', '').strip()
+    mfg_year = parse_int(mfg_raw) if mfg_raw else None
+    ownership_type = request.POST.get('ownership_type', Vehicle.OwnershipType.OWN).strip()
+    if ownership_type not in Vehicle.OwnershipType.values:
+        ownership_type = Vehicle.OwnershipType.OWN
     owner_name = request.POST.get('owner_name', '').strip()
     owner_phone = request.POST.get('owner_phone', '').strip()
     owner_address = request.POST.get('owner_address', '').strip()
     owner_rate_per_trip = parse_decimal(request.POST.get('owner_rate_per_trip'), '0.00')
     capacity_tons = parse_decimal(request.POST.get('capacity_tons'), '0.00')
-    current_odometer = parse_int(request.POST.get('current_odometer'), 0)
-    status = request.POST.get('status', Vehicle.Status.AVAILABLE)
+    odo_raw = request.POST.get('current_odometer', '').strip()
+    default_odo = existing_vehicle.current_odometer if existing_vehicle else 0
+    current_odometer = parse_int(odo_raw) if odo_raw else default_odo
+    status = request.POST.get('status', existing_vehicle.status if existing_vehicle else Vehicle.Status.AVAILABLE).strip()
+    if status not in Vehicle.Status.values:
+        status = existing_vehicle.status if existing_vehicle else Vehicle.Status.AVAILABLE
     branch_id = request.POST.get('branch', '').strip()
-    branch = Branch.objects.filter(pk=branch_id, organization=org).first() if branch_id and org else None
+    branch = safe_get_by_pk(Branch.objects.all(), branch_id, organization=org) if branch_id and org else None
 
+    date_errors = []
     def _date(key):
         val = request.POST.get(key, '').strip()
-        return val or None
+        if not val:
+            return None
+        parsed = parse_date_safe(val)
+        if parsed is None:
+            date_errors.append(f'Invalid date format for {key.replace("_", " ")}. Use YYYY-MM-DD.')
+        return parsed
+
+    validation_error = ''
+    if mfg_raw and (mfg_year is None or mfg_year < 0):
+        validation_error = 'Manufacturing year must be a valid non-negative integer.'
+    elif odo_raw and (current_odometer is None or current_odometer < 0):
+        validation_error = 'Odometer reading must be a non-negative integer.'
+    elif capacity_tons is None or capacity_tons < 0 or owner_rate_per_trip is None or owner_rate_per_trip < 0:
+        validation_error = 'Capacity and owner rate must be non-negative decimals.'
 
     data = {
         'branch': branch,
@@ -112,7 +139,7 @@ def _extract_vehicle_data(request, org):
         'owner_address': owner_address,
         'owner_rate_per_trip': owner_rate_per_trip if owner_rate_per_trip is not None else Decimal('0.00'),
         'capacity_tons': capacity_tons if capacity_tons is not None else Decimal('0.00'),
-        'current_odometer': current_odometer if current_odometer is not None else 0,
+        'current_odometer': current_odometer if current_odometer is not None else default_odo,
         'rc_number': request.POST.get('rc_number', '').strip(),
         'insurance_provider': request.POST.get('insurance_provider', '').strip(),
         'insurance_number': request.POST.get('insurance_number', '').strip(),
@@ -126,7 +153,9 @@ def _extract_vehicle_data(request, org):
         'status': status,
         'notes': request.POST.get('notes', '').strip(),
     }
-    return data
+    if not validation_error and date_errors:
+        validation_error = date_errors[0]
+    return data, validation_error
 
 
 def _validate_vehicle_files(request):
@@ -152,16 +181,20 @@ def vehicle_create(request):
     if request.method == 'POST':
         org = get_target_organization_for_create(request)
         if request.user.is_super_admin and request.POST.get('organization'):
-            org = Organization.objects.filter(pk=request.POST.get('organization'), is_active=True).first() or org
+            org = safe_get_by_pk(Organization.objects.filter(is_active=True), request.POST.get('organization')) or org
 
         if not org:
             messages.error(request, 'Please create/select an organization before adding a vehicle.')
             return redirect('organizations:list')
 
-        data = _extract_vehicle_data(request, org)
+        data, val_err = _extract_vehicle_data(request, org)
         ok_files, file_err = _validate_vehicle_files(request)
         if not data['registration_number'] or not data['name']:
             messages.error(request, 'Registration number and vehicle name are required.')
+        elif val_err:
+            messages.error(request, val_err)
+        elif data['status'] == Vehicle.Status.ON_TRIP:
+            messages.error(request, 'On Trip status is managed automatically by active trips.')
         elif Vehicle.objects.filter(organization=org, registration_number=data['registration_number']).exists():
             messages.error(request, f'Vehicle "{data["registration_number"]}" already exists in {org.name}.')
         elif not ok_files:
@@ -226,10 +259,27 @@ def vehicle_edit(request, pk):
     )
 
     if request.method == 'POST':
-        data = _extract_vehicle_data(request, vehicle.organization)
+        data, val_err = _extract_vehicle_data(request, vehicle.organization, existing_vehicle=vehicle)
         ok_files, file_err = _validate_vehicle_files(request)
+        has_running_trip = Trip.objects.filter(
+            vehicle=vehicle,
+            status__in=[Trip.Status.IN_TRANSIT, Trip.Status.LOADING, Trip.Status.UNLOADING],
+        ).exists()
+        has_active_maint = MaintenanceRecord.objects.filter(
+            vehicle=vehicle,
+            status=MaintenanceRecord.Status.IN_PROGRESS,
+        ).exists()
+
         if not data['registration_number'] or not data['name']:
             messages.error(request, 'Registration number and vehicle name are required.')
+        elif val_err:
+            messages.error(request, val_err)
+        elif has_running_trip and data['status'] != Vehicle.Status.ON_TRIP:
+            messages.error(request, 'Cannot manually change status while this vehicle has an active trip in progress.')
+        elif not has_running_trip and data['status'] == Vehicle.Status.ON_TRIP:
+            messages.error(request, 'On Trip status is managed automatically by active trips.')
+        elif has_active_maint and data['status'] == Vehicle.Status.AVAILABLE:
+            messages.error(request, 'Cannot mark vehicle Available while a maintenance record is In Progress.')
         elif Vehicle.objects.filter(
             organization=vehicle.organization,
             registration_number=data['registration_number'],

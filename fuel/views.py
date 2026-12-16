@@ -51,7 +51,8 @@ def fuel_list(request):
             | Q(driver__full_name__icontains=q)
         )
     if vehicle_id:
-        qs = qs.filter(vehicle_id=vehicle_id)
+        veh_pk = parse_int(vehicle_id)
+        qs = qs.filter(vehicle_id=veh_pk) if veh_pk is not None else qs.none()
     if df_parsed:
         qs = qs.filter(fuel_date__gte=df_parsed)
     if dt_parsed:
@@ -113,21 +114,33 @@ def fuel_create(request):
         vehicle = safe_get_by_pk(vehicles, request.POST.get('vehicle'))
         trip_id = request.POST.get('trip', '').strip()
         driver_id = request.POST.get('driver', '').strip()
-        trip = trips.filter(pk=trip_id).first() if trip_id else None
-        driver = drivers.filter(pk=driver_id).first() if driver_id else (trip.driver if trip else None)
+        trip = safe_get_by_pk(trips, trip_id) if trip_id else None
+        driver = safe_get_by_pk(drivers, driver_id) if driver_id else (trip.driver if trip else None)
 
-        fuel_date = request.POST.get('fuel_date', '').strip() or timezone.localdate().isoformat()
-        fuel_type = request.POST.get('fuel_type', FuelEntry.FuelType.DIESEL)
+        fuel_date_raw = request.POST.get('fuel_date', '').strip()
+        fuel_date = parse_date_safe(fuel_date_raw) if fuel_date_raw else timezone.localdate()
+        fuel_type = request.POST.get('fuel_type', FuelEntry.FuelType.DIESEL).strip()
+        if fuel_type not in FuelEntry.FuelType.values:
+            fuel_type = FuelEntry.FuelType.DIESEL
         qty = parse_decimal(request.POST.get('quantity_litres'))
         rate = parse_decimal(request.POST.get('rate_per_litre'))
         fuel_station = request.POST.get('fuel_station', '').strip()
-        odometer = parse_int(request.POST.get('odometer_reading')) if request.POST.get('odometer_reading', '').strip() else None
+        odo_raw = request.POST.get('odometer_reading', '').strip()
+        odometer = parse_int(odo_raw) if odo_raw else None
         notes = request.POST.get('notes', '').strip()
         receipt = request.FILES.get('receipt')
 
         ok_file, err_file = validate_uploaded_file(receipt, ALLOWED_DOCUMENT_EXTENSIONS)
         if not vehicle:
             messages.error(request, 'Please select a valid vehicle.')
+        elif trip and trip.organization_id != vehicle.organization_id:
+            messages.error(request, 'Selected trip does not belong to the vehicle organization.')
+        elif driver and driver.organization_id != vehicle.organization_id:
+            messages.error(request, 'Selected driver does not belong to the vehicle organization.')
+        elif fuel_date is None:
+            messages.error(request, 'Enter a valid YYYY-MM-DD fuel date.')
+        elif odo_raw and (odometer is None or odometer < 0):
+            messages.error(request, 'Odometer reading must be a valid non-negative integer.')
         elif qty is None or qty <= 0 or rate is None or rate <= 0:
             messages.error(request, 'Quantity (litres) and rate per litre must be greater than zero.')
         elif not ok_file:
@@ -181,16 +194,27 @@ def fuel_edit(request, pk):
         vehicle = safe_get_by_pk(vehicles, request.POST.get('vehicle'))
         trip_id = request.POST.get('trip', '').strip()
         driver_id = request.POST.get('driver', '').strip()
-        trip = trips.filter(pk=trip_id).first() if trip_id else None
-        driver = drivers.filter(pk=driver_id).first() if driver_id else None
+        trip = safe_get_by_pk(trips, trip_id) if trip_id else None
+        driver = safe_get_by_pk(drivers, driver_id) if driver_id else None
 
+        fuel_date_raw = request.POST.get('fuel_date', '').strip()
+        parsed_date = parse_date_safe(fuel_date_raw) if fuel_date_raw else entry.fuel_date
+        fuel_type_val = request.POST.get('fuel_type', entry.fuel_type).strip()
+        if fuel_type_val not in FuelEntry.FuelType.values:
+            fuel_type_val = entry.fuel_type
         qty = parse_decimal(request.POST.get('quantity_litres'))
         rate = parse_decimal(request.POST.get('rate_per_litre'))
+        odo_str = request.POST.get('odometer_reading', '').strip()
+        parsed_odo = parse_int(odo_str) if odo_str else None
         receipt = request.FILES.get('receipt')
         ok_file, err_file = validate_uploaded_file(receipt, ALLOWED_DOCUMENT_EXTENSIONS)
 
         if not vehicle:
             messages.error(request, 'Please select a valid vehicle.')
+        elif parsed_date is None:
+            messages.error(request, 'Enter a valid YYYY-MM-DD fuel date.')
+        elif odo_str and (parsed_odo is None or parsed_odo < 0):
+            messages.error(request, 'Odometer reading must be a valid non-negative integer.')
         elif qty is None or qty <= 0 or rate is None or rate <= 0:
             messages.error(request, 'Quantity and rate must be greater than zero.')
         elif not ok_file:
@@ -198,20 +222,25 @@ def fuel_edit(request, pk):
         else:
             with transaction.atomic():
                 entry.vehicle = vehicle
+                entry.branch = vehicle.branch
                 entry.trip = trip
                 entry.driver = driver
-                entry.fuel_date = request.POST.get('fuel_date') or entry.fuel_date
-                entry.fuel_type = request.POST.get('fuel_type', entry.fuel_type)
+                entry.fuel_date = parsed_date
+                entry.fuel_type = fuel_type_val
                 entry.quantity_litres = qty
                 entry.rate_per_litre = rate
                 entry.fuel_station = request.POST.get('fuel_station', '').strip()
-                odo_str = request.POST.get('odometer_reading', '').strip()
-                entry.odometer_reading = parse_int(odo_str) if odo_str else None
+                entry.odometer_reading = parsed_odo
                 entry.notes = request.POST.get('notes', '').strip()
                 if receipt:
                     entry.receipt = receipt
                 entry.save()
                 sync_fuel_expense(entry, user=request.user)
+                if parsed_odo and parsed_odo > vehicle.current_odometer:
+                    vehicle.current_odometer = parsed_odo
+                    vehicle.save(update_fields=['current_odometer', 'updated_at'])
+                    from maintenance.predictor import evaluate_and_notify_vehicle
+                    evaluate_and_notify_vehicle(vehicle)
                 log_activity(request, ActivityLog.Action.UPDATE, 'fuel', f'Updated fuel entry #{entry.pk}', obj=entry)
             messages.success(request, 'Fuel entry updated.')
             return redirect('fuel:list')

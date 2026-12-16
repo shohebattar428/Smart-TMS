@@ -68,24 +68,28 @@ def get_active_organization(request):
                 return org
             request.session.pop('active_org_id', None)
         return None
-    return user.organization
+    if user.organization_id and user.organization.is_active:
+        return user.organization
+    return None
 
 
 def get_target_organization_for_create(request):
     """
     Determine organization when creating a new record.
     For Super Admin: uses active session org, else user.organization, else first active org.
-    For others: strictly user.organization.
+    For others: strictly user.organization (only when active).
     """
     user = request.user
     if user.is_super_admin:
         active = get_active_organization(request)
         if active:
             return active
-        if user.organization:
+        if user.organization and user.organization.is_active:
             return user.organization
         return Organization.objects.filter(is_active=True).first()
-    return user.organization
+    if user.organization_id and user.organization.is_active:
+        return user.organization
+    return None
 
 
 def scope_queryset_to_org(queryset, request, org_field='organization'):
@@ -98,7 +102,7 @@ def scope_queryset_to_org(queryset, request, org_field='organization'):
         if active_org is not None:
             return queryset.filter(**{org_field: active_org})
         return queryset
-    if not user.organization_id:
+    if not user.organization_id or not user.organization.is_active:
         return queryset.none()
     return queryset.filter(**{org_field: user.organization})
 

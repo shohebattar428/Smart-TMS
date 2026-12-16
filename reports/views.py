@@ -270,13 +270,15 @@ def _build_report_data(request, report_key, q, date_from, date_to):
         customers = scope_queryset_to_org(Customer.objects.all(), request)
         if q:
             customers = customers.filter(Q(name__icontains=q) | Q(mobile__icontains=q))
+        df_parsed = parse_date_safe(date_from)
+        dt_parsed = parse_date_safe(date_to)
         rows = []
         for cust in customers[:50]:
             entries, _ = build_customer_ledger(cust)
             for e in entries:
-                if date_from and e['date'].isoformat() < date_from:
+                if df_parsed and e['date'] < df_parsed:
                     continue
-                if date_to and e['date'].isoformat() > date_to:
+                if dt_parsed and e['date'] > dt_parsed:
                     continue
                 rows.append([cust.name, e['date'], e['type'], e['reference'], f"{e['debit']:.2f}", f"{e['credit']:.2f}", f"{e['balance']:.2f}"])
         return headers, rows, summary
@@ -358,7 +360,13 @@ def _build_report_data(request, report_key, q, date_from, date_to):
     # owner_payments
     headers = ['Receipt No', 'Date', 'Vehicle', 'Owner Name', 'Method', 'Amount (Rs.)', 'Notes']
     qs = _apply_date_range(
-        scope_queryset_to_org(Payment.objects.filter(party_type=Payment.PartyType.VEHICLE_OWNER).select_related('vehicle'), request),
+        scope_queryset_to_org(
+            Payment.objects.filter(
+                party_type=Payment.PartyType.VEHICLE_OWNER,
+                status=Payment.Status.COMPLETED,
+            ).select_related('vehicle'),
+            request,
+        ),
         'payment_date', date_from, date_to,
     )
     if q:

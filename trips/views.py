@@ -61,10 +61,12 @@ def trip_list(request):
         )
     if status:
         qs = qs.filter(status=status)
+    vehicle_pk = parse_int(vehicle_id)
     if vehicle_id:
-        qs = qs.filter(vehicle_id=vehicle_id)
+        qs = qs.filter(vehicle_id=vehicle_pk) if vehicle_pk is not None else qs.none()
+    driver_pk = parse_int(driver_id)
     if driver_id:
-        qs = qs.filter(driver_id=driver_id)
+        qs = qs.filter(driver_id=driver_pk) if driver_pk is not None else qs.none()
 
     paginator = Paginator(qs, 15)
     page_obj = paginator.get_page(request.GET.get('page'))
@@ -204,23 +206,31 @@ def trip_update_status(request, pk):
     if trip.status in (Trip.Status.COMPLETED, Trip.Status.CANCELLED):
         messages.error(request, 'Cannot change status of a completed or cancelled trip.')
     elif new_status in (Trip.Status.IN_TRANSIT, Trip.Status.LOADING, Trip.Status.UNLOADING):
-        trip.status = new_status
-        if request.POST.get('loading_details', '').strip():
-            trip.loading_details = request.POST.get('loading_details', '').strip()
-        if request.POST.get('unloading_details', '').strip():
-            trip.unloading_details = request.POST.get('unloading_details', '').strip()
-        trip.save()
-        log_activity(request, ActivityLog.Action.STATUS_CHANGE, 'trips', f'Trip {trip.trip_id} status -> {trip.get_status_display()}', obj=trip)
-        if trip.booking and trip.booking.customer and trip.booking.customer.user:
-            notify_user(
-                trip.booking.customer.user,
-                f'Trip Update: {trip.trip_id} ({trip.get_status_display()})',
-                f'Your shipment for booking {trip.booking.booking_id} is now {trip.get_status_display()}.',
-                category=Notification.Category.TRIP,
-                link=f'/customer-portal/bookings/{trip.booking.pk}/',
-                organization=trip.organization,
-                send_email=True,
-            )
+        if trip.status == Trip.Status.SCHEDULED:
+            try:
+                trip = start_trip_atomic(trip, user=request.user, request=request)
+            except ValueError as exc:
+                messages.error(request, str(exc))
+                return redirect('trips:detail', pk=trip.pk)
+        has_notes = bool(request.POST.get('loading_details', '').strip() or request.POST.get('unloading_details', '').strip())
+        if trip.status != new_status or has_notes:
+            trip.status = new_status
+            if request.POST.get('loading_details', '').strip():
+                trip.loading_details = request.POST.get('loading_details', '').strip()
+            if request.POST.get('unloading_details', '').strip():
+                trip.unloading_details = request.POST.get('unloading_details', '').strip()
+            trip.save()
+            log_activity(request, ActivityLog.Action.STATUS_CHANGE, 'trips', f'Trip {trip.trip_id} status -> {trip.get_status_display()}', obj=trip)
+            if trip.booking and trip.booking.customer and trip.booking.customer.user:
+                notify_user(
+                    trip.booking.customer.user,
+                    f'Trip Update: {trip.trip_id} ({trip.get_status_display()})',
+                    f'Your shipment for booking {trip.booking.booking_id} is now {trip.get_status_display()}.',
+                    category=Notification.Category.TRIP,
+                    link=f'/customer-portal/bookings/{trip.booking.pk}/',
+                    organization=trip.organization,
+                    send_email=True,
+                )
         messages.success(request, f'Trip status updated to {trip.get_status_display()}.')
     else:
         messages.error(request, 'Invalid trip status selected.')
@@ -239,7 +249,7 @@ def trip_complete(request, pk):
     confirmed_by_name = request.POST.get('confirmed_by_name', '').strip()
 
     try:
-        complete_trip_atomic(
+        trip = complete_trip_atomic(
             trip,
             ending_km=ending_km,
             unloading_details=unloading_details,
@@ -293,8 +303,13 @@ def trip_gps_update(request, pk):
             return JsonResponse({'error': 'Valid latitude (-90..90) and longitude (-180..180) are required.'}, status=400)
         messages.error(request, 'Valid latitude (-90..90) and longitude (-180..180) are required.')
         return redirect('trips:detail', pk=trip.pk)
+    if trip.status in (Trip.Status.COMPLETED, Trip.Status.CANCELLED):
+        msg = 'Cannot record GPS updates on a completed or cancelled trip.'
+        return JsonResponse({'error': msg}, status=400) if request.headers.get('X-Requested-With') == 'XMLHttpRequest' else redirect('trips:detail', pk=trip.pk)
     if speed is not None and speed < 0:
         return JsonResponse({'error': 'Speed cannot be negative.'}, status=400) if request.headers.get('X-Requested-With') == 'XMLHttpRequest' else redirect('trips:detail', pk=trip.pk)
+    if odo is not None and odo < 0:
+        return JsonResponse({'error': 'Odometer reading cannot be negative.'}, status=400) if request.headers.get('X-Requested-With') == 'XMLHttpRequest' else redirect('trips:detail', pk=trip.pk)
 
     source = TripLocationLog.Source.DRIVER_PORTAL if request.user.is_driver else TripLocationLog.Source.MANUAL
     log = record_gps_location(
@@ -500,9 +515,11 @@ def tracking_history(request):
     dt_parsed = parse_date_safe(date_to)
 
     if vehicle_id:
-        qs = qs.filter(vehicle_id=vehicle_id)
+        v_pk = parse_int(vehicle_id)
+        qs = qs.filter(vehicle_id=v_pk) if v_pk is not None else qs.none()
     if trip_id:
-        qs = qs.filter(trip_id=trip_id)
+        t_pk = parse_int(trip_id)
+        qs = qs.filter(trip_id=t_pk) if t_pk is not None else qs.none()
     if df_parsed:
         qs = qs.filter(recorded_at__date__gte=df_parsed)
     if dt_parsed:
@@ -599,6 +616,8 @@ def gps_device_ingest_api(request):
             payload = json.loads(request.body.decode('utf-8') or '{}')
         except (ValueError, UnicodeDecodeError):
             return JsonResponse({'error': 'Invalid JSON payload.'}, status=400)
+        if not isinstance(payload, dict):
+            return JsonResponse({'error': 'JSON object payload required.'}, status=400)
     else:
         payload = request.POST
 
@@ -633,6 +652,8 @@ def gps_device_ingest_api(request):
                 trip = safe_get_by_pk(scope_queryset_to_org(Trip.objects.all(), request).select_related('vehicle'), trip_pk)
                 if not trip:
                     return JsonResponse({'error': 'Trip not found in your organization.'}, status=404)
+                if trip.status in (Trip.Status.COMPLETED, Trip.Status.CANCELLED):
+                    return JsonResponse({'error': 'Cannot ingest telemetry for a closed trip.'}, status=400)
                 vehicle = trip.vehicle
             elif veh_pk:
                 vehicle = safe_get_by_pk(scope_queryset_to_org(Vehicle.objects.all(), request), veh_pk)
@@ -645,6 +666,9 @@ def gps_device_ingest_api(request):
             return JsonResponse({'error': 'Forbidden.'}, status=403)
     else:
         return JsonResponse({'error': 'Authentication or valid GPS device credentials required.'}, status=401)
+
+    if vehicle and vehicle.status == Vehicle.Status.INACTIVE:
+        return JsonResponse({'error': 'Cannot ingest GPS telemetry for an inactive vehicle.'}, status=400)
 
     lat = parse_decimal(payload.get('latitude'))
     lng = parse_decimal(payload.get('longitude'))

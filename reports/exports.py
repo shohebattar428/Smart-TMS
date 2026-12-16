@@ -9,6 +9,15 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 
+def _sanitize_excel_cell(value):
+    if value is None:
+        return ''
+    text = str(value)
+    if text and text[0] in ('=', '+', '-', '@', '\t', '\r'):
+        return "'" + text
+    return text
+
+
 def export_report_excel(title, headers, rows):
     """Generate an .xlsx Workbook response for any report table."""
     wb = Workbook()
@@ -18,10 +27,10 @@ def export_report_excel(title, headers, rows):
     header_fill = PatternFill(start_color='0D3B66', end_color='0D3B66', fill_type='solid')
     header_font = Font(color='FFFFFF', bold=True)
 
-    ws.append([title])
+    ws.append([_sanitize_excel_cell(title)])
     ws['A1'].font = Font(size=13, bold=True)
     ws.append([])
-    ws.append(headers)
+    ws.append([_sanitize_excel_cell(h) for h in headers])
     header_row_idx = 3
     for col_idx in range(1, len(headers) + 1):
         cell = ws.cell(row=header_row_idx, column=col_idx)
@@ -29,7 +38,7 @@ def export_report_excel(title, headers, rows):
         cell.font = header_font
 
     for row in rows:
-        ws.append([str(c) if c is not None else '' for c in row])
+        ws.append([_sanitize_excel_cell(c) for c in row])
 
     for col in ws.columns:
         max_len = max((len(str(cell.value or '')) for cell in col), default=10)

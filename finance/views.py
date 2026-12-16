@@ -125,8 +125,10 @@ def invoice_create(request):
         customer = safe_get_by_pk(customers, request.POST.get('customer')) or (booking.customer if booking else None)
         org = customer.organization if customer else get_target_organization_for_create(request)
 
-        invoice_date = request.POST.get('invoice_date', '').strip() or timezone.localdate().isoformat()
-        due_date = request.POST.get('due_date', '').strip() or None
+        invoice_date_raw = request.POST.get('invoice_date', '').strip()
+        invoice_date = parse_date_safe(invoice_date_raw) if invoice_date_raw else timezone.localdate()
+        due_date_raw = request.POST.get('due_date', '').strip()
+        due_date = parse_date_safe(due_date_raw) if due_date_raw else None
         is_gst = request.POST.get('is_gst') == 'on'
         gst_rate = parse_decimal(request.POST.get('gst_rate'), str(org.default_gst_rate if org else '5.00'))
         is_interstate = request.POST.get('is_interstate') == 'on'
@@ -142,8 +144,14 @@ def invoice_create(request):
         ok_file, err_file = validate_uploaded_file(eway_bill_doc, ALLOWED_DOCUMENT_EXTENSIONS)
         if not customer or not org:
             messages.error(request, 'Please select a valid customer.')
+        elif booking and booking.customer_id != customer.pk:
+            messages.error(request, 'Selected booking does not belong to the chosen customer.')
+        elif invoice_date is None or (due_date_raw and due_date is None):
+            messages.error(request, 'Enter valid YYYY-MM-DD invoice dates.')
         elif any(v is None or v < 0 for v in (gst_rate, transport_charges, loading_charges, unloading_charges, additional_charges, discount)):
             messages.error(request, 'All numeric invoice fields must be non-negative.')
+        elif gst_rate > Decimal('100.00'):
+            messages.error(request, 'GST rate cannot exceed 100%.')
         elif not ok_file:
             messages.error(request, err_file)
         else:
@@ -416,13 +424,18 @@ def payment_create(request):
         party_type = request.POST.get('party_type', Payment.PartyType.CUSTOMER)
         payment_category = request.POST.get('payment_category', Payment.Category.INVOICE_PAYMENT)
         amount = parse_decimal(request.POST.get('amount'))
-        payment_date = request.POST.get('payment_date', '').strip() or timezone.localdate().isoformat()
+        payment_date_raw = request.POST.get('payment_date', '').strip()
+        payment_date = parse_date_safe(payment_date_raw) if payment_date_raw else timezone.localdate()
         payment_method = request.POST.get('payment_method', Payment.PaymentMethod.CASH)
         reference_number = request.POST.get('reference_number', '').strip()
         notes = request.POST.get('notes', '').strip()
 
         if amount is None or amount <= 0:
             messages.error(request, 'Payment amount must be greater than zero.')
+        elif payment_date is None:
+            messages.error(request, 'Enter a valid YYYY-MM-DD payment date.')
+        elif payment_method not in Payment.PaymentMethod.values or payment_category not in Payment.Category.values:
+            messages.error(request, 'Invalid payment method or category.')
         elif party_type == Payment.PartyType.CUSTOMER:
             inv_id = request.POST.get('invoice', '').strip()
             cust_id = request.POST.get('customer', '').strip()
@@ -430,6 +443,8 @@ def payment_create(request):
             customer = safe_get_by_pk(customers, cust_id) or (invoice.customer if invoice else None)
             if not customer:
                 messages.error(request, 'Please select a valid customer or invoice.')
+            elif invoice and customer.pk != invoice.customer_id:
+                messages.error(request, 'Selected customer does not match the invoice customer.')
             else:
                 try:
                     payment = record_customer_payment_atomic(
@@ -476,6 +491,10 @@ def payment_create(request):
             sal_rec = safe_get_by_pk(salary_records, sal_id)
             if not driver:
                 messages.error(request, 'Please select a valid driver.')
+            elif sal_rec and sal_rec.driver_id != driver.pk:
+                messages.error(request, 'Selected salary record does not belong to the chosen driver.')
+            elif sal_rec and amount > sal_rec.balance_amount:
+                messages.error(request, f'Payment exceeds driver salary balance (Rs.{sal_rec.balance_amount}).')
             elif reference_number and Payment.objects.filter(
                 organization=driver.organization,
                 reference_number=reference_number,
@@ -537,6 +556,8 @@ def payment_create(request):
             vehicle = safe_get_by_pk(scope_queryset_to_org(Vehicle.objects.all(), request), veh_id)
             if not vehicle:
                 messages.error(request, 'Please select a valid vehicle.')
+            elif vehicle.ownership_type != Vehicle.OwnershipType.RENTED:
+                messages.error(request, 'Owner payments can only be recorded for rented/attached vehicles.')
             elif reference_number and Payment.objects.filter(
                 organization=vehicle.organization,
                 reference_number=reference_number,
@@ -610,23 +631,31 @@ def payment_verify(request, pk):
         return redirect('finance:payment_list')
     payment = get_org_object_or_404(Payment, request, pk=pk)
     decision = request.POST.get('decision', '').strip()
-    if payment.status != Payment.Status.PENDING:
-        messages.info(request, 'Only pending payments can be verified.')
-        return redirect('finance:payment_list')
 
     with transaction.atomic():
         payment = Payment.objects.select_for_update().get(pk=payment.pk)
+        if payment.status != Payment.Status.PENDING:
+            messages.info(request, 'Only pending payments can be verified.')
+            return redirect('finance:payment_list')
         if decision == 'approve':
+            inv = None
             if payment.invoice_id:
                 inv = Invoice.objects.select_for_update().get(pk=payment.invoice_id)
+                if inv.status == Invoice.Status.CANCELLED:
+                    messages.error(request, 'Cannot approve payment for a cancelled invoice.')
+                    return redirect('finance:invoice_detail', pk=inv.pk)
                 if payment.amount > inv.pending_amount:
                     messages.error(request, f'Cannot approve: amount exceeds pending balance ({inv.pending_amount}).')
                     return redirect('finance:invoice_detail', pk=inv.pk)
             payment.status = Payment.Status.COMPLETED
             payment.save(update_fields=['status', 'updated_at'])
-            if payment.invoice_id:
+            if inv is not None:
                 inv.sync_payments()
                 inv.save()
+            if payment.booking_id:
+                booking = Booking.objects.select_for_update().get(pk=payment.booking_id)
+                booking.sync_payments()
+                booking.save(update_fields=['advance_amount', 'remaining_balance', 'updated_at'])
             log_activity(request, ActivityLog.Action.PAYMENT, 'finance', f'Verified payment {payment.receipt_number}', obj=payment)
             messages.success(request, f'Payment {payment.receipt_number} approved and applied.')
         elif decision == 'reject':
@@ -896,7 +925,7 @@ def payment_reminders_view(request):
     active_org = get_active_organization(request)
     if not active_org and request.user.organization_id:
         active_org = request.user.organization
-    if not active_org:
+    if not active_org and request.user.is_super_admin:
         active_org = Organization.objects.filter(is_active=True).first()
 
     if request.method == 'POST':

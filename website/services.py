@@ -550,16 +550,28 @@ def convert_quote_to_booking_atomic(quote_pk, actor_user, transport_charges=None
         if charge_amount < Decimal('0.00'):
             raise ValueError('Booking transport charges cannot be negative.')
 
-        customer = quote.customer
+        customer = quote.customer if (quote.customer and quote.customer.organization_id == org.pk) else None
         if not customer and quote.user_id:
-            customer = getattr(quote.user, 'customer_profile', None)
+            candidate_customer = getattr(quote.user, 'customer_profile', None)
+            if candidate_customer and candidate_customer.organization_id == org.pk:
+                customer = candidate_customer
         if not customer:
             customer = Customer.objects.filter(organization=org, email__iexact=quote.email).first()
         if not customer:
+            link_user = (
+                quote.user
+                if (
+                    quote.user_id
+                    and quote.user.role == User.Role.CUSTOMER
+                    and quote.user.organization_id == org.pk
+                    and not Customer.objects.filter(user=quote.user).exists()
+                )
+                else None
+            )
             customer = Customer.objects.create(
                 organization=org,
                 branch=branch,
-                user=quote.user if (quote.user_id and quote.user.role == User.Role.CUSTOMER and not hasattr(quote.user, 'customer_profile')) else None,
+                user=link_user,
                 name=quote.company_name or quote.customer_name,
                 contact_person=quote.customer_name,
                 mobile=quote.phone[:20],

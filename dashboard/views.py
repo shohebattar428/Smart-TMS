@@ -19,6 +19,7 @@ from accounts.utils import (
     parse_date_safe,
     parse_decimal,
     parse_int,
+    safe_get_by_pk,
     validate_uploaded_file,
 )
 from bookings.models import Booking, CustomerFeedback
@@ -263,12 +264,19 @@ def driver_trip_detail(request, pk):
         elif action == 'update_status':
             new_status = request.POST.get('status', '').strip()
             if new_status in (Trip.Status.IN_TRANSIT, Trip.Status.LOADING, Trip.Status.UNLOADING) and trip.status not in (Trip.Status.COMPLETED, Trip.Status.CANCELLED):
-                trip.status = new_status
-                if request.POST.get('loading_details', '').strip():
-                    trip.loading_details = request.POST.get('loading_details', '').strip()
-                if request.POST.get('unloading_details', '').strip():
-                    trip.unloading_details = request.POST.get('unloading_details', '').strip()
-                trip.save()
+                if trip.status == Trip.Status.SCHEDULED:
+                    try:
+                        trip = start_trip_atomic(trip, user=request.user, request=request)
+                    except ValueError as exc:
+                        messages.error(request, str(exc))
+                        return redirect('dashboard:driver_trip_detail', pk=trip.pk)
+                if new_status != Trip.Status.IN_TRANSIT or request.POST.get('loading_details', '').strip() or request.POST.get('unloading_details', '').strip():
+                    trip.status = new_status
+                    if request.POST.get('loading_details', '').strip():
+                        trip.loading_details = request.POST.get('loading_details', '').strip()
+                    if request.POST.get('unloading_details', '').strip():
+                        trip.unloading_details = request.POST.get('unloading_details', '').strip()
+                    trip.save()
                 log_activity(request, ActivityLog.Action.STATUS_CHANGE, 'driver_portal', f'Driver updated trip {trip.trip_id} -> {trip.get_status_display()}', obj=trip)
                 messages.success(request, f'Trip status updated to {trip.get_status_display()}.')
             else:
@@ -282,7 +290,7 @@ def driver_trip_detail(request, pk):
             signature_data = request.POST.get('signature_data', '').strip()
             confirmed_by_name = request.POST.get('confirmed_by_name', '').strip()
             try:
-                complete_trip_atomic(
+                trip = complete_trip_atomic(
                     trip,
                     ending_km=ending_km,
                     unloading_details=unloading_details,
@@ -298,14 +306,23 @@ def driver_trip_detail(request, pk):
             return redirect('dashboard:driver_trip_detail', pk=trip.pk)
 
         elif action == 'add_fuel':
+            if trip.status in (Trip.Status.COMPLETED, Trip.Status.CANCELLED):
+                messages.error(request, 'Cannot add fuel entries to a completed or cancelled trip.')
+                return redirect('dashboard:driver_trip_detail', pk=trip.pk)
             qty = parse_decimal(request.POST.get('quantity_litres'))
             rate = parse_decimal(request.POST.get('rate_per_litre'))
             station = request.POST.get('fuel_station', '').strip()
-            odo = parse_int(request.POST.get('odometer_reading')) if request.POST.get('odometer_reading', '').strip() else None
+            odo_raw = request.POST.get('odometer_reading', '').strip()
+            odo = parse_int(odo_raw) if odo_raw else None
+            fuel_type = request.POST.get('fuel_type', FuelEntry.FuelType.DIESEL).strip()
+            if fuel_type not in FuelEntry.FuelType.values:
+                fuel_type = FuelEntry.FuelType.DIESEL
             receipt = request.FILES.get('receipt')
             ok_file, err_file = validate_uploaded_file(receipt, ALLOWED_DOCUMENT_EXTENSIONS)
             if qty is None or qty <= 0 or rate is None or rate <= 0:
                 messages.error(request, 'Enter valid fuel litres and rate.')
+            elif odo_raw and (odo is None or odo < 0):
+                messages.error(request, 'Enter a valid non-negative odometer reading.')
             elif not ok_file:
                 messages.error(request, err_file)
             else:
@@ -317,7 +334,7 @@ def driver_trip_detail(request, pk):
                         trip=trip,
                         driver=driver,
                         fuel_date=timezone.localdate(),
-                        fuel_type=request.POST.get('fuel_type', FuelEntry.FuelType.DIESEL),
+                        fuel_type=fuel_type,
                         quantity_litres=qty,
                         rate_per_litre=rate,
                         fuel_station=station,
@@ -326,13 +343,21 @@ def driver_trip_detail(request, pk):
                         created_by=request.user,
                     )
                     sync_fuel_expense(entry, user=request.user)
+                    if odo and odo > trip.vehicle.current_odometer:
+                        trip.vehicle.current_odometer = odo
+                        trip.vehicle.save(update_fields=['current_odometer', 'updated_at'])
+                        from maintenance.predictor import evaluate_and_notify_vehicle
+                        evaluate_and_notify_vehicle(trip.vehicle)
                     log_activity(request, ActivityLog.Action.CREATE, 'driver_portal', f'Driver added fuel bill Rs.{entry.total_cost}', obj=entry)
                 messages.success(request, f'Fuel bill added (Rs.{entry.total_cost}).')
             return redirect('dashboard:driver_trip_detail', pk=trip.pk)
 
         elif action == 'add_expense':
-            category = request.POST.get('category', Expense.Category.TOLL)
-            if category == Expense.Category.DIESEL:
+            if trip.status in (Trip.Status.COMPLETED, Trip.Status.CANCELLED):
+                messages.error(request, 'Cannot add expenses to a completed or cancelled trip.')
+                return redirect('dashboard:driver_trip_detail', pk=trip.pk)
+            category = request.POST.get('category', Expense.Category.TOLL).strip()
+            if category not in Expense.Category.values or category == Expense.Category.DIESEL:
                 category = Expense.Category.OTHER
             amount = parse_decimal(request.POST.get('amount'))
             desc = request.POST.get('description', '').strip()
@@ -478,13 +503,18 @@ def customer_booking_create(request):
     if not customer:
         messages.error(request, 'No customer profile linked to your account.')
         return redirect('dashboard:customer_portal')
+    if not customer.is_active:
+        messages.error(request, 'Your customer account is currently inactive. Contact support.')
+        return redirect('dashboard:customer_portal')
 
     if request.method == 'POST':
         pickup_address = request.POST.get('pickup_address', '').strip()
         delivery_address = request.POST.get('delivery_address', '').strip()
         material_description = request.POST.get('material_description', '').strip()
         weight = parse_decimal(request.POST.get('weight'), '0.00')
-        weight_unit = request.POST.get('weight_unit', Booking.WeightUnit.TONS)
+        weight_unit = request.POST.get('weight_unit', Booking.WeightUnit.TONS).strip()
+        if weight_unit not in Booking.WeightUnit.values:
+            weight_unit = Booking.WeightUnit.TONS
         quantity = parse_decimal(request.POST.get('quantity'), '1.00')
         expected_delivery_date = parse_date_safe(request.POST.get('expected_delivery_date'))
         special_instructions = request.POST.get('special_instructions', '').strip()
@@ -642,9 +672,14 @@ def customer_invoice_detail(request, pk):
         return resp
 
     if request.method == 'POST':
+        if invoice.status == Invoice.Status.CANCELLED:
+            messages.error(request, 'Payments cannot be submitted for a cancelled invoice.')
+            return redirect('dashboard:customer_invoice_detail', pk=invoice.pk)
         amount = parse_decimal(request.POST.get('amount'))
-        method = request.POST.get('payment_method', Payment.PaymentMethod.ONLINE)
-        ref = request.POST.get('reference_number', '').strip()
+        method = request.POST.get('payment_method', Payment.PaymentMethod.ONLINE).strip()
+        if method not in Payment.PaymentMethod.values:
+            method = Payment.PaymentMethod.ONLINE
+        ref = request.POST.get('reference_number', '').strip()[:100]
         if amount is None or amount <= 0 or amount > invoice.pending_amount:
             messages.error(request, 'Enter a valid payment amount not exceeding the pending balance.')
         elif not ref:
@@ -692,15 +727,18 @@ def customer_feedbacks(request):
     customer = _get_customer_for_user(request.user)
     if not customer:
         return render(request, 'dashboard/customer_feedbacks.html', {'customer': None})
-    bookings = customer.bookings.order_by('-booking_date')[:30]
+    bookings_qs = customer.bookings.order_by('-booking_date')
+    bookings = bookings_qs[:30]
 
     if request.method == 'POST':
-        ftype = request.POST.get('feedback_type', CustomerFeedback.FeedbackType.FEEDBACK)
+        ftype = request.POST.get('feedback_type', CustomerFeedback.FeedbackType.FEEDBACK).strip()
+        if ftype not in CustomerFeedback.FeedbackType.values:
+            ftype = CustomerFeedback.FeedbackType.FEEDBACK
         subject = request.POST.get('subject', '').strip()
         message = request.POST.get('message', '').strip()
         rating = parse_int(request.POST.get('rating')) if request.POST.get('rating', '').strip() else None
         booking_id = request.POST.get('booking', '').strip()
-        booking = bookings.filter(pk=booking_id).first() if booking_id else None
+        booking = safe_get_by_pk(bookings_qs, booking_id) if booking_id else None
 
         if not subject or not message:
             messages.error(request, 'Subject and message are required.')

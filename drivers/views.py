@@ -23,6 +23,7 @@ from accounts.utils import (
     parse_date_safe,
     parse_decimal,
     parse_int,
+    safe_get_by_pk,
     validate_uploaded_file,
 )
 from drivers.models import Driver, DriverAttendance, DriverSalaryRecord
@@ -89,16 +90,23 @@ def driver_create(request):
         phone = request.POST.get('phone', '').strip()
         email = request.POST.get('email', '').strip()
         address = request.POST.get('address', '').strip()
-        dob = request.POST.get('date_of_birth', '').strip() or None
+        dob_raw = request.POST.get('date_of_birth', '').strip()
+        dob = parse_date_safe(dob_raw) if dob_raw else None
         aadhaar_number = request.POST.get('aadhaar_number', '').strip()
         licence_number = request.POST.get('licence_number', '').strip().upper()
-        licence_expiry = request.POST.get('licence_expiry', '').strip() or None
-        joining_date = request.POST.get('joining_date', '').strip() or None
-        salary_type = request.POST.get('salary_type', Driver.SalaryType.MONTHLY)
+        lic_exp_raw = request.POST.get('licence_expiry', '').strip()
+        licence_expiry = parse_date_safe(lic_exp_raw) if lic_exp_raw else None
+        join_raw = request.POST.get('joining_date', '').strip()
+        joining_date = parse_date_safe(join_raw) if join_raw else None
+        salary_type = request.POST.get('salary_type', Driver.SalaryType.MONTHLY).strip()
+        if salary_type not in Driver.SalaryType.values:
+            salary_type = Driver.SalaryType.MONTHLY
         base_salary = parse_decimal(request.POST.get('base_salary'), '0.00')
-        status = request.POST.get('status', Driver.Status.AVAILABLE)
+        status = request.POST.get('status', Driver.Status.AVAILABLE).strip()
+        if status not in Driver.Status.values or status == Driver.Status.ON_TRIP:
+            status = Driver.Status.AVAILABLE
         branch_id = request.POST.get('branch', '').strip()
-        branch = Branch.objects.filter(pk=branch_id, organization=org).first() if branch_id else None
+        branch = safe_get_by_pk(Branch.objects.all(), branch_id, organization=org) if branch_id else None
         notes = request.POST.get('notes', '').strip()
 
         create_login = request.POST.get('create_login') == 'on'
@@ -115,6 +123,8 @@ def driver_create(request):
 
         if not full_name or not phone or not licence_number:
             messages.error(request, 'Full name, mobile number, and driving licence number are required.')
+        elif (dob_raw and dob is None) or (lic_exp_raw and licence_expiry is None) or (join_raw and joining_date is None):
+            messages.error(request, 'Enter valid YYYY-MM-DD dates for DOB, licence expiry, and joining date.')
         elif Driver.objects.filter(organization=org, licence_number=licence_number).exists():
             messages.error(request, f'A driver with licence "{licence_number}" already exists in {org.name}.')
         elif base_salary is None or base_salary < 0:
@@ -140,6 +150,7 @@ def driver_create(request):
                         role=User.Role.DRIVER,
                         organization=org,
                         branch=branch,
+                        is_active=(status != Driver.Status.INACTIVE),
                     )
                 driver = Driver.objects.create(
                     organization=org,
@@ -212,16 +223,23 @@ def driver_edit(request, pk):
         phone = request.POST.get('phone', '').strip()
         email = request.POST.get('email', '').strip()
         address = request.POST.get('address', '').strip()
-        dob = request.POST.get('date_of_birth', '').strip() or None
+        dob_raw = request.POST.get('date_of_birth', '').strip()
+        dob = parse_date_safe(dob_raw) if dob_raw else None
         aadhaar_number = request.POST.get('aadhaar_number', '').strip()
         licence_number = request.POST.get('licence_number', '').strip().upper()
-        licence_expiry = request.POST.get('licence_expiry', '').strip() or None
-        joining_date = request.POST.get('joining_date', '').strip() or None
-        salary_type = request.POST.get('salary_type', driver.salary_type)
+        lic_exp_raw = request.POST.get('licence_expiry', '').strip()
+        licence_expiry = parse_date_safe(lic_exp_raw) if lic_exp_raw else None
+        join_raw = request.POST.get('joining_date', '').strip()
+        joining_date = parse_date_safe(join_raw) if join_raw else None
+        salary_type = request.POST.get('salary_type', driver.salary_type).strip()
+        if salary_type not in Driver.SalaryType.values:
+            salary_type = driver.salary_type
         base_salary = parse_decimal(request.POST.get('base_salary'), '0.00')
-        status = request.POST.get('status', driver.status)
+        status = request.POST.get('status', driver.status).strip()
+        if status not in Driver.Status.values:
+            status = driver.status
         branch_id = request.POST.get('branch', '').strip()
-        branch = Branch.objects.filter(pk=branch_id, organization=driver.organization).first() if branch_id else None
+        branch = safe_get_by_pk(Branch.objects.all(), branch_id, organization=driver.organization) if branch_id else None
         notes = request.POST.get('notes', '').strip()
 
         profile_image = request.FILES.get('profile_image')
@@ -232,8 +250,19 @@ def driver_edit(request, pk):
         ok2, err2 = validate_uploaded_file(licence_doc, ALLOWED_DOCUMENT_EXTENSIONS)
         ok3, err3 = validate_uploaded_file(aadhaar_doc, ALLOWED_DOCUMENT_EXTENSIONS)
 
+        has_running_trip = Trip.objects.filter(
+            driver=driver,
+            status__in=[Trip.Status.IN_TRANSIT, Trip.Status.LOADING, Trip.Status.UNLOADING],
+        ).exists()
+
         if not full_name or not phone or not licence_number:
             messages.error(request, 'Full name, phone, and licence number are required.')
+        elif (dob_raw and dob is None) or (lic_exp_raw and licence_expiry is None) or (join_raw and joining_date is None):
+            messages.error(request, 'Enter valid YYYY-MM-DD dates for DOB, licence expiry, and joining date.')
+        elif has_running_trip and status != Driver.Status.ON_TRIP:
+            messages.error(request, 'Cannot manually change status while this driver has an active trip in progress.')
+        elif not has_running_trip and status == Driver.Status.ON_TRIP:
+            messages.error(request, 'On Trip status is managed automatically by active trips.')
         elif Driver.objects.filter(organization=driver.organization, licence_number=licence_number).exclude(pk=driver.pk).exists():
             messages.error(request, f'Another driver with licence "{licence_number}" already exists.')
         elif base_salary is None or base_salary < 0:
@@ -241,6 +270,7 @@ def driver_edit(request, pk):
         elif not ok1 or not ok2 or not ok3:
             messages.error(request, err1 or err2 or err3)
         else:
+            prev_status = driver.status
             driver.branch = branch
             driver.full_name = full_name
             driver.phone = phone
@@ -261,8 +291,17 @@ def driver_edit(request, pk):
                 driver.licence_document = licence_doc
             if aadhaar_doc:
                 driver.aadhaar_document = aadhaar_doc
-            driver.save()
-            log_activity(request, ActivityLog.Action.UPDATE, 'drivers', f'Updated driver {driver.full_name}', obj=driver)
+            with transaction.atomic():
+                driver.save()
+                if driver.user_id and driver.user.effective_role == User.Role.DRIVER:
+                    should_be_active = status != Driver.Status.INACTIVE
+                    if status == Driver.Status.INACTIVE and driver.user.is_active:
+                        driver.user.is_active = False
+                        driver.user.save(update_fields=['is_active'])
+                    elif prev_status == Driver.Status.INACTIVE and should_be_active and not driver.user.is_active:
+                        driver.user.is_active = True
+                        driver.user.save(update_fields=['is_active'])
+                log_activity(request, ActivityLog.Action.UPDATE, 'drivers', f'Updated driver {driver.full_name}', obj=driver)
             messages.success(request, f'Driver "{driver.full_name}" updated.')
             return redirect('drivers:detail', pk=driver.pk)
 

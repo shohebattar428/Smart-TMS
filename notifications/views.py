@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from accounts.models import User
-from accounts.permissions import STAFF_ROLES, get_active_organization, role_required
+from accounts.permissions import STAFF_ROLES, get_active_organization, role_required, scope_queryset_to_org
 from notifications.models import Notification, NotificationDeliveryLog
 from organizations.models import Branch
 from notifications.services import (
@@ -145,21 +145,16 @@ def admin_notification_monitor(request):
                 messages.error(request, f'Test email failed: {err}')
         return redirect('notifications:admin_monitor')
 
-    logs_qs = NotificationDeliveryLog.objects.select_related('recipient', 'organization', 'branch')
-    if not request.user.is_super_admin:
-        logs_qs = logs_qs.filter(organization=request.user.organization)
-        if request.user.branch_id:
-            logs_qs = logs_qs.filter(Q(branch_id=request.user.branch_id) | Q(branch__isnull=True, recipient__branch_id=request.user.branch_id))
-    elif active_org is not None:
-        logs_qs = logs_qs.filter(organization=active_org)
+    logs_qs = scope_queryset_to_org(
+        NotificationDeliveryLog.objects.select_related('recipient', 'organization', 'branch'),
+        request,
+    )
+    if not request.user.is_super_admin and request.user.branch_id:
+        logs_qs = logs_qs.filter(Q(branch_id=request.user.branch_id) | Q(branch__isnull=True, recipient__branch_id=request.user.branch_id))
 
-    branches_qs = Branch.objects.filter(is_active=True).order_by('name')
-    if not request.user.is_super_admin:
-        branches_qs = branches_qs.filter(organization=request.user.organization)
-        if request.user.branch_id:
-            branches_qs = branches_qs.filter(pk=request.user.branch_id)
-    elif active_org is not None:
-        branches_qs = branches_qs.filter(organization=active_org)
+    branches_qs = scope_queryset_to_org(Branch.objects.filter(is_active=True).order_by('name'), request)
+    if not request.user.is_super_admin and request.user.branch_id:
+        branches_qs = branches_qs.filter(pk=request.user.branch_id)
 
     branch_id = request.GET.get('branch', '').strip()
     channel = request.GET.get('channel', '').strip()
@@ -180,13 +175,9 @@ def admin_notification_monitor(request):
             | Q(error_message__icontains=query)
         )
 
-    base_scope = NotificationDeliveryLog.objects.all()
-    if not request.user.is_super_admin:
-        base_scope = base_scope.filter(organization=request.user.organization)
-        if request.user.branch_id:
-            base_scope = base_scope.filter(Q(branch_id=request.user.branch_id) | Q(branch__isnull=True, recipient__branch_id=request.user.branch_id))
-    elif active_org is not None:
-        base_scope = base_scope.filter(organization=active_org)
+    base_scope = scope_queryset_to_org(NotificationDeliveryLog.objects.all(), request)
+    if not request.user.is_super_admin and request.user.branch_id:
+        base_scope = base_scope.filter(Q(branch_id=request.user.branch_id) | Q(branch__isnull=True, recipient__branch_id=request.user.branch_id))
 
     summary = {
         'total': base_scope.count(),
