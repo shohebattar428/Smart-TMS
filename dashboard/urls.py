@@ -14,6 +14,8 @@ urlpatterns = [
 
     # Customer Portal
     path('customer-portal/', views.customer_portal, name='customer_portal'),
+    path('customer-portal/routes/save/', views.customer_favorite_route_create, name='customer_favorite_route_create'),
+    path('customer-portal/routes/<int:pk>/delete/', views.customer_favorite_route_delete, name='customer_favorite_route_delete'),
     path('customer-portal/api/quote/', cust_booking_views.customer_booking_quote_api, name='customer_booking_quote_api'),
     path('customer-portal/bookings/', cust_booking_views.customer_bookings_list, name='customer_bookings_list'),
     path('customer-portal/bookings/new/', cust_booking_views.customer_booking_create, name='customer_booking_create'),

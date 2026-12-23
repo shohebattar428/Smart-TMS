@@ -4,6 +4,7 @@ from .models import (
     BookingChangeRequest,
     BookingDocument,
     BookingDraft,
+    CustomerFavoriteRoute,
     CustomerFeedback,
     TransportPricingConfig,
     VehicleCategoryRate,
@@ -16,3 +17,4 @@ admin.site.register(VehicleCategoryRate)
 admin.site.register(BookingDraft)
 admin.site.register(BookingChangeRequest)
 admin.site.register(BookingDocument)
+admin.site.register(CustomerFavoriteRoute)

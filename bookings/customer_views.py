@@ -33,6 +33,7 @@ from bookings.models import (
     BookingChangeRequest,
     BookingDocument,
     BookingDraft,
+    CustomerFavoriteRoute,
     CustomerFeedback,
 )
 from bookings.pricing_service import (
@@ -325,10 +326,30 @@ def customer_booking_create(request):
     if repeat_pk:
         source_booking = Booking.objects.filter(pk=repeat_pk, customer=customer).first()
 
+    favorite_route = None
+    route_pk = parse_int(request.GET.get('route'))
+    if route_pk:
+        favorite_route = CustomerFavoriteRoute.objects.filter(pk=route_pk, customer=customer).first()
+
     initial_data = {}
     if draft:
         initial_data = dict(draft.form_data or {})
         initial_data['draft_reference'] = draft.draft_reference
+    elif favorite_route:
+        initial_data = {
+            'pickup_address': favorite_route.pickup_address,
+            'delivery_address': favorite_route.delivery_address,
+            'pickup_date': timezone.localdate().isoformat(),
+            'estimated_distance_km': str(favorite_route.estimated_distance_km) if favorite_route.estimated_distance_km is not None else '',
+            'goods_category': favorite_route.preferred_goods_category,
+            'delivery_priority': favorite_route.preferred_priority,
+            'loading_required': favorite_route.default_loading_required,
+            'unloading_required': favorite_route.default_unloading_required,
+            'weight_unit': Booking.WeightUnit.TONS,
+            'quantity': '1',
+            'pickup_contact_name': customer.contact_person or customer.name,
+            'pickup_contact_phone': customer.mobile,
+        }
     elif source_booking:
         initial_data = {
             'pickup_address': source_booking.pickup_address,

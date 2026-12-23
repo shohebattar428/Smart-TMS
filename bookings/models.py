@@ -601,3 +601,41 @@ class BookingDocument(models.Model):
 
     def __str__(self):
         return f"{self.booking.booking_id} - {self.title}"
+
+
+class CustomerFavoriteRoute(models.Model):
+    """Customer-saved recurring pickup/delivery lane & default booking preferences."""
+
+    organization = models.ForeignKey(
+        'organizations.Organization',
+        on_delete=models.CASCADE,
+        related_name='customer_favorite_routes',
+    )
+    customer = models.ForeignKey(
+        'customers.Customer',
+        on_delete=models.CASCADE,
+        related_name='favorite_routes',
+    )
+    label = models.CharField(max_length=120)
+    pickup_address = models.TextField()
+    delivery_address = models.TextField()
+    estimated_distance_km = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    preferred_goods_category = models.CharField(
+        max_length=30,
+        choices=Booking.GoodsCategory.choices,
+        default=Booking.GoodsCategory.GENERAL,
+    )
+    preferred_priority = models.CharField(
+        max_length=20,
+        choices=Booking.DeliveryPriority.choices,
+        default=Booking.DeliveryPriority.STANDARD,
+    )
+    default_loading_required = models.BooleanField(default=True)
+    default_unloading_required = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.customer.name} - {self.label}"

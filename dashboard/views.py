@@ -425,43 +425,72 @@ def _get_customer_for_user(user):
 
 @role_required(User.Role.CUSTOMER)
 def customer_portal(request):
+    from dashboard.customer_dashboard_service import build_customer_dashboard_context
+
     customer = _get_customer_for_user(request.user)
     if not customer:
         return render(request, 'dashboard/customer_portal.html', {'customer': None})
+    ctx = build_customer_dashboard_context(customer, request.user, request.GET)
+    return render(request, 'dashboard/customer_portal.html', ctx)
 
-    bookings = customer.bookings.select_related('assigned_vehicle', 'assigned_driver').order_by('-booking_date', '-created_at')
-    invoices = customer.invoices.exclude(status=Invoice.Status.CANCELLED).order_by('-invoice_date')
-    payments = customer.payments.filter(party_type=Payment.PartyType.CUSTOMER).order_by('-payment_date')
 
-    total_billed = invoices.aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
-    outstanding = invoices.aggregate(total=Sum('pending_amount'))['total'] or Decimal('0.00')
-    total_paid = payments.filter(status=Payment.Status.COMPLETED).exclude(
-        payment_category=Payment.Category.REFUND
-    ).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+@role_required(User.Role.CUSTOMER)
+def customer_favorite_route_create(request):
+    if request.method != 'POST':
+        return redirect('dashboard:customer_portal')
+    from bookings.models import CustomerFavoriteRoute
 
-    payable_invoices = invoices.filter(pending_amount__gt=0)
-    payable_bookings = bookings.exclude(status=Booking.Status.CANCELLED).filter(
-        remaining_balance__gt=0,
-    ).exclude(invoices__status__in=[Invoice.Status.UNPAID, Invoice.Status.PARTIALLY_PAID, Invoice.Status.PAID])
-    rzp_transactions = customer.razorpay_transactions.select_related('invoice', 'booking', 'payment').order_by('-created_at')[:8]
+    customer = _get_customer_for_user(request.user)
+    if not customer or not customer.is_active:
+        raise PermissionDenied('Active customer profile required.')
 
-    return render(request, 'dashboard/customer_portal.html', {
-        'customer': customer,
-        'total_bookings': bookings.count(),
-        'active_bookings': bookings.filter(status__in=[Booking.Status.PENDING, Booking.Status.CONFIRMED, Booking.Status.VEHICLE_ASSIGNED, Booking.Status.IN_TRANSIT]).count(),
-        'completed_bookings': bookings.filter(status=Booking.Status.DELIVERED).count(),
-        'pending_payments_count': invoices.filter(pending_amount__gt=0).count(),
-        'total_billed': total_billed,
-        'total_paid': total_paid,
-        'outstanding': outstanding,
-        'recent_bookings': bookings[:8],
-        'recent_invoices': invoices[:6],
-        'recent_payments': payments[:6],
-        'payable_invoices': payable_invoices[:6],
-        'payable_bookings': payable_bookings[:6],
-        'razorpay_transactions': rzp_transactions,
-        'razorpay_configured': is_razorpay_configured(),
-    })
+    label = request.POST.get('label', '').strip()[:120]
+    pickup = request.POST.get('pickup_address', '').strip()
+    delivery = request.POST.get('delivery_address', '').strip()
+    dist_raw = request.POST.get('estimated_distance_km', '').strip()
+    dist = parse_decimal(dist_raw) if dist_raw else None
+    goods_cat = request.POST.get('preferred_goods_category', Booking.GoodsCategory.GENERAL).strip()
+    if goods_cat not in Booking.GoodsCategory.values:
+        goods_cat = Booking.GoodsCategory.GENERAL
+    priority = request.POST.get('preferred_priority', Booking.DeliveryPriority.STANDARD).strip()
+    if priority not in Booking.DeliveryPriority.values:
+        priority = Booking.DeliveryPriority.STANDARD
+
+    if not label or not pickup or not delivery:
+        messages.error(request, 'Route label, pickup address, and delivery address are required.')
+    elif dist_raw and (dist is None or dist < 0):
+        messages.error(request, 'Estimated distance must be a valid non-negative number.')
+    else:
+        CustomerFavoriteRoute.objects.create(
+            organization=customer.organization,
+            customer=customer,
+            label=label,
+            pickup_address=pickup,
+            delivery_address=delivery,
+            estimated_distance_km=dist,
+            preferred_goods_category=goods_cat,
+            preferred_priority=priority,
+            default_loading_required=request.POST.get('default_loading_required') == 'on',
+            default_unloading_required=request.POST.get('default_unloading_required') == 'on',
+        )
+        messages.success(request, f'Saved favorite route "{label}".')
+    return redirect('dashboard:customer_portal')
+
+
+@role_required(User.Role.CUSTOMER)
+def customer_favorite_route_delete(request, pk):
+    if request.method != 'POST':
+        return redirect('dashboard:customer_portal')
+    from bookings.models import CustomerFavoriteRoute
+
+    customer = _get_customer_for_user(request.user)
+    if not customer:
+        raise PermissionDenied('No customer profile linked.')
+    route = get_object_or_404(CustomerFavoriteRoute, pk=pk, customer=customer)
+    label = route.label
+    route.delete()
+    messages.info(request, f'Removed favorite route "{label}".')
+    return redirect('dashboard:customer_portal')
 
 
 @role_required(User.Role.CUSTOMER)
