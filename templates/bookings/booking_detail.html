@@ -51,37 +51,6 @@
       </div>
     </div>
 
-    <div class="card mb-3">
-      <div class="card-header">Booking Documents</div>
-      <div class="card-body small">
-        <ul class="list-group list-group-flush mb-2">
-          {% for doc in documents %}
-          <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
-            <div>
-              <div class="fw-semibold">{{ doc.title }}</div>
-              <div class="text-muted">{{ doc.get_doc_type_display }}</div>
-            </div>
-            <a href="{% url 'secure_media' 'booking_doc' doc.pk 'file' %}?download=1" class="btn btn-outline-primary btn-sm py-0">Download</a>
-          </li>
-          {% empty %}
-          <li class="list-group-item px-0 text-muted">No documents attached yet.</li>
-          {% endfor %}
-        </ul>
-        {% if user.effective_role != 'accountant' %}
-        <form method="post" action="{% url 'bookings:upload_document' booking.pk %}" enctype="multipart/form-data">
-          {% csrf_token %}
-          <input type="text" name="title" class="form-control form-control-sm mb-1" placeholder="Title" required>
-          <select name="doc_type" class="form-select form-select-sm mb-1">
-            {% for val, lbl in doc_type_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
-          </select>
-          <input type="file" name="file" class="form-control form-control-sm mb-1" accept=".pdf,.jpg,.jpeg,.png,.webp" required>
-          <label class="form-check mb-2"><input type="checkbox" class="form-check-input" name="is_customer_visible" checked><span class="form-check-label">Visible to Customer</span></label>
-          <button type="submit" class="btn btn-outline-info btn-sm w-100">Upload Document</button>
-        </form>
-        {% endif %}
-      </div>
-    </div>
-
     {% if booking.status != 'cancelled' and booking.status != 'delivered' and user.effective_role != 'accountant' %}
     <div class="card mb-3">
       <div class="card-header">Assign / Update Vehicle & Driver</div>

@@ -389,8 +389,10 @@
     {% endif %}
   </div>
 </div>
+{% endblock %}
 
-<!-- Modify / Change Request Modal -->
+{% block extra_js %}
+<!-- Modify / Change Request Modal (rendered directly under body to avoid transform stacking context) -->
 {% if can_direct_edit or can_request_change %}
 <div class="modal fade" id="customerModifyModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -491,9 +493,7 @@
   </div>
 </div>
 {% endif %}
-{% endblock %}
 
-{% block extra_js %}
 {% if razorpay_configured %}
   {% include 'partials/razorpay_checkout_modal.html' %}
 {% endif %}

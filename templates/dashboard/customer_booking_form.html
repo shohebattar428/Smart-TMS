@@ -453,8 +453,10 @@
   </button>
 </form>
 {% endif %}
+{% endblock %}
 
-<!-- Vehicle Comparison Modal -->
+{% block extra_js %}
+<!-- Vehicle Comparison Modal (rendered directly under body to avoid stacking context trap) -->
 <div class="modal fade" id="wizardCompareModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content">
@@ -466,8 +468,5 @@
     </div>
   </div>
 </div>
-{% endblock %}
-
-{% block extra_js %}
-<script src="{% static 'js/customer_booking_wizard.js' %}?v=20261223"></script>
+<script src="{% static 'js/customer_booking_wizard.js' %}?v=20261223b"></script>
 {% endblock %}

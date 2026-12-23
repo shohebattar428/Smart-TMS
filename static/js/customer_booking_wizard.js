@@ -508,9 +508,16 @@
         pinMapBox.classList.toggle('d-none');
         if (!pinMapBox.classList.contains('d-none') && !pickerMap) {
           pickerMap = L.map('wizardRouteMap', { zoomControl: true }).setView([20.5937, 78.9629], 5);
-          L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+          const OsmLayer = L.TileLayer.extend({
+            createTile: function (coords, done) {
+              const tile = L.TileLayer.prototype.createTile.call(this, coords, done);
+              if (tile && 'referrerPolicy' in tile) tile.referrerPolicy = 'strict-origin-when-cross-origin';
+              return tile;
+            },
+          });
+          new OsmLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
-            attribution: '&copy; OpenStreetMap &copy; CARTO',
+            attribution: '&copy; OpenStreetMap contributors',
           }).addTo(pickerMap);
 
           let mode = 'pickup';
