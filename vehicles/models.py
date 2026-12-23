@@ -68,6 +68,46 @@ class Vehicle(models.Model):
         default=Decimal('0.00'),
         help_text='Loading capacity in Tons',
     )
+    body_type = models.CharField(
+        max_length=60,
+        blank=True,
+        help_text='Body configuration e.g. Closed Container, Open Body, Flatbed, Refrigerated',
+    )
+    cargo_volume_cbm = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text='Internal cargo volume capacity in CBM',
+    )
+    suitable_goods_categories = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text='Comma-separated suitable goods categories (e.g. general,fmcg,electronics)',
+    )
+    base_rate_override = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text='Optional customer booking base rate override (Rs.)',
+    )
+    per_km_rate_override = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text='Optional customer booking per-KM rate override (Rs.)',
+    )
+    min_charge_override = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text='Optional customer booking minimum charge override (Rs.)',
+    )
+    supports_early_delivery = models.BooleanField(default=True)
+    supports_express_delivery = models.BooleanField(default=True)
     current_odometer = models.PositiveIntegerField(default=0)
     image = models.ImageField(upload_to='vehicles/images/', blank=True, null=True)
 

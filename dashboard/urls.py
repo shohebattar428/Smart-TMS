@@ -1,4 +1,5 @@
 from django.urls import path
+from bookings import customer_views as cust_booking_views
 from . import views
 
 app_name = 'dashboard'
@@ -13,9 +14,16 @@ urlpatterns = [
 
     # Customer Portal
     path('customer-portal/', views.customer_portal, name='customer_portal'),
-    path('customer-portal/bookings/', views.customer_bookings_list, name='customer_bookings_list'),
-    path('customer-portal/bookings/new/', views.customer_booking_create, name='customer_booking_create'),
-    path('customer-portal/bookings/<int:pk>/', views.customer_booking_detail, name='customer_booking_detail'),
+    path('customer-portal/api/quote/', cust_booking_views.customer_booking_quote_api, name='customer_booking_quote_api'),
+    path('customer-portal/bookings/', cust_booking_views.customer_bookings_list, name='customer_bookings_list'),
+    path('customer-portal/bookings/new/', cust_booking_views.customer_booking_create, name='customer_booking_create'),
+    path('customer-portal/bookings/drafts/<int:pk>/discard/', cust_booking_views.customer_draft_discard, name='customer_draft_discard'),
+    path('customer-portal/bookings/<int:pk>/', cust_booking_views.customer_booking_detail, name='customer_booking_detail'),
+    path('customer-portal/bookings/<int:pk>/repeat/', cust_booking_views.customer_booking_repeat, name='customer_booking_repeat'),
+    path('customer-portal/bookings/<int:pk>/modify/', cust_booking_views.customer_booking_modify, name='customer_booking_modify'),
+    path('customer-portal/bookings/<int:pk>/cancel/', cust_booking_views.customer_booking_cancel, name='customer_booking_cancel'),
+    path('customer-portal/bookings/<int:pk>/documents/upload/', cust_booking_views.customer_booking_upload_document, name='customer_booking_upload_document'),
+    path('customer-portal/bookings/<int:pk>/review/', cust_booking_views.customer_booking_delivery_review, name='customer_booking_delivery_review'),
     path('customer-portal/bookings/<int:pk>/document/', views.customer_booking_document, name='customer_booking_document'),
     path('customer-portal/invoices/', views.customer_invoices, name='customer_invoices'),
     path('customer-portal/invoices/<int:pk>/', views.customer_invoice_detail, name='customer_invoice_detail'),

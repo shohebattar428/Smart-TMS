@@ -105,7 +105,10 @@
               <td>{{ b.booking_date }}</td>
               <td>{{ b.pickup_address|truncatechars:20 }} &rarr; {{ b.delivery_address|truncatechars:20 }}</td>
               <td><span class="badge bg-primary-subtle text-primary">{{ b.get_status_display }}</span></td>
-              <td class="text-end"><a href="{% url 'dashboard:customer_booking_detail' b.pk %}" class="btn btn-outline-primary btn-sm">Track</a></td>
+              <td class="text-end text-nowrap">
+                <a href="{% url 'dashboard:customer_booking_detail' b.pk %}" class="btn btn-outline-primary btn-sm">Track</a>
+                <a href="{% url 'dashboard:customer_booking_repeat' b.pk %}" class="btn btn-outline-info btn-sm">Repeat</a>
+              </td>
             </tr>
             {% empty %}
             <tr><td colspan="5" class="text-center py-4 text-muted">No bookings yet.</td></tr>

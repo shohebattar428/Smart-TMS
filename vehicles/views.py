@@ -98,6 +98,14 @@ def _extract_vehicle_data(request, org, existing_vehicle=None):
     owner_address = request.POST.get('owner_address', '').strip()
     owner_rate_per_trip = parse_decimal(request.POST.get('owner_rate_per_trip'), '0.00')
     capacity_tons = parse_decimal(request.POST.get('capacity_tons'), '0.00')
+    cargo_volume_raw = request.POST.get('cargo_volume_cbm', '').strip()
+    cargo_volume_cbm = parse_decimal(cargo_volume_raw) if cargo_volume_raw else None
+    base_ov_raw = request.POST.get('base_rate_override', '').strip()
+    base_rate_override = parse_decimal(base_ov_raw) if base_ov_raw else None
+    km_ov_raw = request.POST.get('per_km_rate_override', '').strip()
+    per_km_rate_override = parse_decimal(km_ov_raw) if km_ov_raw else None
+    min_ov_raw = request.POST.get('min_charge_override', '').strip()
+    min_charge_override = parse_decimal(min_ov_raw) if min_ov_raw else None
     odo_raw = request.POST.get('current_odometer', '').strip()
     default_odo = existing_vehicle.current_odometer if existing_vehicle else 0
     current_odometer = parse_int(odo_raw) if odo_raw else default_odo
@@ -124,6 +132,8 @@ def _extract_vehicle_data(request, org, existing_vehicle=None):
         validation_error = 'Odometer reading must be a non-negative integer.'
     elif capacity_tons is None or capacity_tons < 0 or owner_rate_per_trip is None or owner_rate_per_trip < 0:
         validation_error = 'Capacity and owner rate must be non-negative decimals.'
+    elif any(v is not None and v < 0 for v in (cargo_volume_cbm, base_rate_override, per_km_rate_override, min_charge_override)):
+        validation_error = 'Cargo volume and commercial rate overrides must be non-negative decimals.'
 
     data = {
         'branch': branch,
@@ -139,6 +149,14 @@ def _extract_vehicle_data(request, org, existing_vehicle=None):
         'owner_address': owner_address,
         'owner_rate_per_trip': owner_rate_per_trip if owner_rate_per_trip is not None else Decimal('0.00'),
         'capacity_tons': capacity_tons if capacity_tons is not None else Decimal('0.00'),
+        'body_type': request.POST.get('body_type', existing_vehicle.body_type if existing_vehicle else '').strip()[:60],
+        'cargo_volume_cbm': cargo_volume_cbm if cargo_volume_raw else (existing_vehicle.cargo_volume_cbm if existing_vehicle and 'cargo_volume_cbm' not in request.POST else cargo_volume_cbm),
+        'suitable_goods_categories': request.POST.get('suitable_goods_categories', existing_vehicle.suitable_goods_categories if existing_vehicle else '').strip()[:255],
+        'base_rate_override': base_rate_override if base_ov_raw else (existing_vehicle.base_rate_override if existing_vehicle and 'base_rate_override' not in request.POST else base_rate_override),
+        'per_km_rate_override': per_km_rate_override if km_ov_raw else (existing_vehicle.per_km_rate_override if existing_vehicle and 'per_km_rate_override' not in request.POST else per_km_rate_override),
+        'min_charge_override': min_charge_override if min_ov_raw else (existing_vehicle.min_charge_override if existing_vehicle and 'min_charge_override' not in request.POST else min_charge_override),
+        'supports_early_delivery': (request.POST.get('supports_early_delivery') == 'on') if 'body_type' in request.POST or 'supports_early_delivery' in request.POST else (existing_vehicle.supports_early_delivery if existing_vehicle else True),
+        'supports_express_delivery': (request.POST.get('supports_express_delivery') == 'on') if 'body_type' in request.POST or 'supports_express_delivery' in request.POST else (existing_vehicle.supports_express_delivery if existing_vehicle else True),
         'current_odometer': current_odometer if current_odometer is not None else default_odo,
         'rc_number': request.POST.get('rc_number', '').strip(),
         'insurance_provider': request.POST.get('insurance_provider', '').strip(),

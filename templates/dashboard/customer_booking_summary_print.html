@@ -15,11 +15,12 @@
   </div>
   <table class="table table-bordered small">
     <tr><th style="width: 30%;">Customer</th><td>{{ booking.customer.name }} ({{ booking.customer.mobile }})</td></tr>
-    <tr><th>Status</th><td>{{ booking.get_status_display }}</td></tr>
-    <tr><th>Pickup Location</th><td>{{ booking.pickup_address }}</td></tr>
-    <tr><th>Delivery Location</th><td>{{ booking.delivery_address }}</td></tr>
-    <tr><th>Material</th><td>{{ booking.material_description }} — {{ booking.weight }} {{ booking.weight_unit }} (Qty: {{ booking.quantity }})</td></tr>
+    <tr><th>Status &amp; Priority</th><td>{{ booking.get_status_display }} — {{ booking.get_delivery_priority_display }}</td></tr>
+    <tr><th>Pickup Location</th><td>{{ booking.pickup_address }}{% if booking.pickup_date %} (Pickup: {{ booking.pickup_date }} {{ booking.pickup_time_slot }}){% endif %}</td></tr>
+    <tr><th>Delivery Location</th><td>{{ booking.delivery_address }}{% if booking.expected_delivery_date %} (Expected: {{ booking.expected_delivery_date }}){% endif %}</td></tr>
+    <tr><th>Material &amp; Distance</th><td>{{ booking.material_description }} ({{ booking.get_goods_category_display }}) — {{ booking.weight }} {{ booking.weight_unit }} (Qty: {{ booking.quantity }}) | Distance: {{ booking.estimated_distance_km|default:"-" }} KM</td></tr>
     <tr><th>Assigned Vehicle</th><td>{{ booking.assigned_vehicle.registration_number|default:"Pending" }}</td></tr>
+    <tr><th>Charge Breakdown</th><td>Transport: Rs.{{ booking.transport_charges }} | Priority: Rs.{{ booking.priority_surcharge }} | Loading/Unloading: Rs.{{ booking.loading_unloading_total }} | Handling/Stops/Tolls: Rs.{{ booking.handling_charges }} / Rs.{{ booking.extra_stop_charges }} / Rs.{{ booking.estimated_toll_charges }} | Tax: Rs.{{ booking.tax_amount }}</td></tr>
     <tr><th>Total Charges</th><td>Rs.{{ booking.total_charges }} (Advance: Rs.{{ booking.advance_amount }} | Balance: Rs.{{ booking.remaining_balance }})</td></tr>
   </table>
 </div>

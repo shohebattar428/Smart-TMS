@@ -21,6 +21,7 @@ from accounts.permissions import (
     STAFF_ROLES,
     get_org_object_or_404,
 )
+from bookings.models import BookingDocument
 from config.storage import SmartTMSCloudinaryStorage, get_signed_private_media_url
 from drivers.models import Driver
 from expenses.models import Expense
@@ -96,6 +97,20 @@ def _resolve_authorized_file_field(request, resource, pk, field):
             raise PermissionDenied('You do not have permission to access maintenance receipts.')
         obj = get_org_object_or_404(MaintenanceRecord, request, pk=pk)
         return obj.receipt
+
+    if resource == 'booking_doc' and field == 'file':
+        if role in STAFF_ROLES:
+            obj = get_org_object_or_404(BookingDocument, request, pk=pk)
+        elif user.is_customer:
+            obj = get_object_or_404(
+                BookingDocument.objects.select_related('booking__customer'),
+                pk=pk,
+                booking__customer__user=user,
+                is_customer_visible=True,
+            )
+        else:
+            raise PermissionDenied('You do not have permission to access booking documents.')
+        return obj.file
 
     raise Http404('Document not found.')
 

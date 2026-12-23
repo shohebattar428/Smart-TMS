@@ -103,6 +103,26 @@
         <div class="col-md-4"><label class="form-label small">Permit Doc</label><input type="file" name="permit_document" class="form-control"></div>
 
         <div class="col-12"><label class="form-label small">Notes</label><textarea name="notes" class="form-control" rows="2">{{ vehicle.notes|default:'' }}</textarea></div>
+
+        <div class="col-12"><hr><h6 class="fw-bold">Customer Booking Specs &amp; Rate Overrides (Optional)</h6></div>
+        <div class="col-md-4"><label class="form-label small">Body Type</label><input type="text" name="body_type" class="form-control" value="{{ vehicle.body_type|default:'' }}" placeholder="Closed Container / Open Body"></div>
+        <div class="col-md-4"><label class="form-label small">Cargo Volume (CBM)</label><input type="number" step="0.01" min="0" name="cargo_volume_cbm" class="form-control" value="{{ vehicle.cargo_volume_cbm|default:'' }}"></div>
+        <div class="col-md-4"><label class="form-label small">Suitable Goods Categories</label><input type="text" name="suitable_goods_categories" class="form-control" value="{{ vehicle.suitable_goods_categories|default:'' }}" placeholder="general,fmcg,electronics"></div>
+        <div class="col-md-4"><label class="form-label small">Base Rate Override (Rs.)</label><input type="number" step="0.01" min="0" name="base_rate_override" class="form-control" value="{{ vehicle.base_rate_override|default:'' }}" placeholder="Leave blank for category tariff"></div>
+        <div class="col-md-4"><label class="form-label small">Per-KM Override (Rs.)</label><input type="number" step="0.01" min="0" name="per_km_rate_override" class="form-control" value="{{ vehicle.per_km_rate_override|default:'' }}" placeholder="Leave blank for category tariff"></div>
+        <div class="col-md-4"><label class="form-label small">Min Charge Override (Rs.)</label><input type="number" step="0.01" min="0" name="min_charge_override" class="form-control" value="{{ vehicle.min_charge_override|default:'' }}" placeholder="Leave blank for category tariff"></div>
+        <div class="col-md-6">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="supports_early_delivery" id="idSupportsEarly" {% if not vehicle or vehicle.supports_early_delivery %}checked{% endif %}>
+            <label class="form-check-label small" for="idSupportsEarly">Supports Early Delivery Priority</label>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="supports_express_delivery" id="idSupportsExpress" {% if not vehicle or vehicle.supports_express_delivery %}checked{% endif %}>
+            <label class="form-check-label small" for="idSupportsExpress">Supports Express / Urgent Priority</label>
+          </div>
+        </div>
       </div>
       <div class="mt-4 d-flex gap-2">
         <button type="submit" class="btn btn-primary">Save Vehicle</button>

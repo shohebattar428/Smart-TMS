@@ -1,58 +1,473 @@
 {% extends 'base.html' %}
-{% block title %}New Booking Request{% endblock %}
+{% load static %}
+{% block title %}New Shipment Booking Wizard{% endblock %}
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-lg-8">
-    <div class="card">
-      <div class="card-header d-flex justify-content-between align-items-center">
-        <span><i class="bi bi-plus-circle me-2"></i>Request Transport Booking</span>
-        <a href="{% url 'dashboard:customer_portal' %}" class="btn btn-outline-secondary btn-sm">Back</a>
+<div class="tms-page-header">
+  <div>
+    <h4 class="tms-page-title"><i class="bi bi-stars text-info"></i>Configure Transport Booking</h4>
+    <div class="small text-muted">
+      {% if draft %}Resuming draft <span class="font-mono fw-semibold">{{ draft.draft_reference }}</span>{% elif source_booking %}Rebooking from <span class="font-mono fw-semibold">{{ source_booking.booking_id }}</span> (live rates &amp; availability applied){% else %}Compare eligible vehicles, select delivery priority, and view live estimated pricing.{% endif %}
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'dashboard:customer_bookings_list' %}" class="btn btn-outline-secondary btn-sm">My Bookings</a>
+  </div>
+</div>
+
+{% if existing_drafts and not draft %}
+<div class="card mb-3 border-info-subtle">
+  <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+    <div>
+      <i class="bi bi-bookmark-check text-info me-1"></i>
+      <strong>Saved Drafts:</strong>
+      {% for d in existing_drafts %}
+        <a href="{% url 'dashboard:customer_booking_create' %}?draft={{ d.pk }}" class="badge bg-info-subtle text-info-emphasis text-decoration-none ms-1">
+          {{ d.draft_reference }} (Step {{ d.current_step }})
+        </a>
+      {% endfor %}
+    </div>
+    <span class="text-muted">Click any draft badge to resume configuration.</span>
+  </div>
+</div>
+{% endif %}
+
+<!-- Interactive 4-Step Progress Bar -->
+<div class="card mb-3">
+  <div class="card-body py-3">
+    <div class="tms-stepper">
+      <div class="tms-step js-wizard-step-tab active" data-step="1" style="cursor:pointer;">
+        <div class="tms-step-dot">1</div>
+        <div>Requirements</div>
       </div>
-      <div class="card-body">
-        <form method="post" data-loading="true">
-          {% csrf_token %}
-          <div class="row g-3">
-            <div class="col-md-6">
-              <label class="form-label fw-semibold">Pickup Address *</label>
-              <textarea name="pickup_address" class="form-control" rows="2" required></textarea>
-            </div>
-            <div class="col-md-6">
-              <label class="form-label fw-semibold">Delivery Address *</label>
-              <textarea name="delivery_address" class="form-control" rows="2" required></textarea>
-            </div>
-            <div class="col-md-6">
-              <label class="form-label fw-semibold">Material Description *</label>
-              <input type="text" name="material_description" class="form-control" required placeholder="e.g. Steel Coils, FMCG Cartons">
-            </div>
-            <div class="col-md-2">
-              <label class="form-label fw-semibold">Weight</label>
-              <input type="number" step="0.01" name="weight" class="form-control" value="1.00">
-            </div>
-            <div class="col-md-2">
-              <label class="form-label fw-semibold">Unit</label>
-              <select name="weight_unit" class="form-select">
-                {% for val, lbl in weight_units %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
-              </select>
-            </div>
-            <div class="col-md-2">
-              <label class="form-label fw-semibold">Quantity</label>
-              <input type="number" step="0.01" name="quantity" class="form-control" value="1">
-            </div>
-            <div class="col-md-6">
-              <label class="form-label fw-semibold">Expected Delivery Date</label>
-              <input type="date" name="expected_delivery_date" class="form-control">
-            </div>
-            <div class="col-12">
-              <label class="form-label fw-semibold">Special Instructions</label>
-              <textarea name="special_instructions" class="form-control" rows="2"></textarea>
-            </div>
-          </div>
-          <div class="mt-4">
-            <button type="submit" class="btn btn-primary">Submit Booking Request</button>
-          </div>
-        </form>
+      <div class="tms-step js-wizard-step-tab" data-step="2" style="cursor:pointer;">
+        <div class="tms-step-dot">2</div>
+        <div>Vehicle &amp; Rates</div>
+      </div>
+      <div class="tms-step js-wizard-step-tab" data-step="3" style="cursor:pointer;">
+        <div class="tms-step-dot">3</div>
+        <div>Priority</div>
+      </div>
+      <div class="tms-step js-wizard-step-tab" data-step="4" style="cursor:pointer;">
+        <div class="tms-step-dot">4</div>
+        <div>Review &amp; Submit</div>
       </div>
     </div>
   </div>
 </div>
+
+<div id="wizardStepError" class="alert alert-danger d-none small mb-3" role="alert"></div>
+
+<form id="customerBookingWizardForm"
+      method="post"
+      data-quote-url="{% url 'dashboard:customer_booking_quote_api' %}"
+      novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="wizard_mode" value="1">
+  <input type="hidden" name="current_step" id="wizardCurrentStepInput" value="{{ draft.current_step|default:'1' }}">
+  {% if draft %}<input type="hidden" name="draft_id" value="{{ draft.pk }}">{% endif %}
+  {% if source_booking %}<input type="hidden" name="source_booking_id" value="{{ source_booking.pk }}">{% endif %}
+  <input type="hidden" name="requested_vehicle" id="idRequestedVehicle" value="{{ initial_data.requested_vehicle|default:'' }}">
+  <input type="hidden" name="delivery_priority" id="idDeliveryPriority" value="{{ initial_data.delivery_priority|default:'standard' }}">
+
+  <div class="row g-3 align-items-start">
+    <!-- Left Column: Multi-Step Configuration -->
+    <div class="col-lg-8">
+
+      <!-- STEP 1: Transport Requirements -->
+      <div class="card js-wizard-panel" data-step="1">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span><i class="bi bi-geo-alt me-2 text-info"></i>Step 1: Route, Schedule &amp; Cargo Requirements</span>
+          <button type="button" id="wizardTogglePinMap" class="btn btn-outline-info btn-sm">
+            <i class="bi bi-map me-1"></i>Pin Locations on Map
+          </button>
+        </div>
+        <div class="card-body">
+          <div id="wizardPinMapBox" class="d-none mb-3 p-2 border rounded-3" style="background: var(--tms-surface-subtle);">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 small">
+              <div class="d-flex gap-3">
+                <label class="form-check form-check-inline mb-0">
+                  <input class="form-check-input" type="radio" name="mapPinTarget" value="pickup" checked>
+                  <span class="form-check-label">Click map to set <strong>Pickup</strong></span>
+                </label>
+                <label class="form-check form-check-inline mb-0">
+                  <input class="form-check-input" type="radio" name="mapPinTarget" value="delivery">
+                  <span class="form-check-label">Click map to set <strong>Delivery</strong></span>
+                </label>
+              </div>
+              <span class="text-muted">Auto-calculates straight-line distance KM</span>
+            </div>
+            <div id="wizardRouteMap" style="height: 230px;" class="rounded-3 border"></div>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Pickup Location *</label>
+              <textarea name="pickup_address" class="form-control" rows="2" required placeholder="Full pickup address / industrial estate / warehouse">{{ initial_data.pickup_address|default:'' }}</textarea>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Delivery Location *</label>
+              <textarea name="delivery_address" class="form-control" rows="2" required placeholder="Full delivery address / receiving hub">{{ initial_data.delivery_address|default:'' }}</textarea>
+            </div>
+
+            <input type="hidden" name="pickup_lat" value="{{ initial_data.pickup_lat|default:'' }}">
+            <input type="hidden" name="pickup_lng" value="{{ initial_data.pickup_lng|default:'' }}">
+            <input type="hidden" name="delivery_lat" value="{{ initial_data.delivery_lat|default:'' }}">
+            <input type="hidden" name="delivery_lng" value="{{ initial_data.delivery_lng|default:'' }}">
+
+            <div class="col-sm-6 col-md-3">
+              <label class="form-label small fw-semibold">Pickup Date *</label>
+              <input type="date" name="pickup_date" class="form-control" value="{{ initial_data.pickup_date|default:today }}" min="{{ today }}">
+            </div>
+            <div class="col-sm-6 col-md-3">
+              <label class="form-label small fw-semibold">Pickup Time Window</label>
+              <select name="pickup_time_slot" class="form-select">
+                <option value="">Flexible</option>
+                <option value="Morning (08:00 - 12:00)" {% if initial_data.pickup_time_slot == 'Morning (08:00 - 12:00)' %}selected{% endif %}>Morning (08:00 - 12:00)</option>
+                <option value="Afternoon (12:00 - 16:00)" {% if initial_data.pickup_time_slot == 'Afternoon (12:00 - 16:00)' %}selected{% endif %}>Afternoon (12:00 - 16:00)</option>
+                <option value="Evening (16:00 - 20:00)" {% if initial_data.pickup_time_slot == 'Evening (16:00 - 20:00)' %}selected{% endif %}>Evening (16:00 - 20:00)</option>
+              </select>
+            </div>
+            <div class="col-sm-6 col-md-3">
+              <label class="form-label small fw-semibold">Expected Delivery Date</label>
+              <input type="date" name="expected_delivery_date" class="form-control" value="{{ initial_data.expected_delivery_date|default:'' }}" min="{{ today }}">
+            </div>
+            <div class="col-sm-6 col-md-3">
+              <label class="form-label small fw-semibold">Estimated Distance (KM)</label>
+              <input type="number" step="0.01" min="0" name="estimated_distance_km" class="form-control font-mono" value="{{ initial_data.estimated_distance_km|default:'' }}" placeholder="e.g. 150">
+            </div>
+
+            <div class="col-md-7">
+              <label class="form-label small fw-semibold">Material / Goods Description *</label>
+              <input type="text" name="material_description" class="form-control" required value="{{ initial_data.material_description|default:'' }}" placeholder="e.g. Packaged electronics pallets">
+            </div>
+            <div class="col-md-5">
+              <label class="form-label small fw-semibold">Goods Category</label>
+              <select name="goods_category" class="form-select">
+                {% for val, lbl in goods_categories %}
+                  <option value="{{ val }}" {% if initial_data.goods_category == val %}selected{% endif %}>{{ lbl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div class="col-6 col-md-3">
+              <label class="form-label small fw-semibold">Approx. Weight</label>
+              <input type="number" step="0.01" min="0" name="weight" class="form-control font-mono" value="{{ initial_data.weight|default:'1.00' }}">
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small fw-semibold">Weight Unit</label>
+              <select name="weight_unit" class="form-select">
+                {% for val, lbl in weight_units %}
+                  <option value="{{ val }}" {% if initial_data.weight_unit == val %}selected{% endif %}>{{ lbl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small fw-semibold">Packages / Units</label>
+              <input type="number" step="0.01" min="1" name="quantity" class="form-control font-mono" value="{{ initial_data.quantity|default:'1' }}">
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small fw-semibold">Volume (CBM)</label>
+              <input type="number" step="0.01" min="0" name="cargo_volume_cbm" class="form-control font-mono" value="{{ initial_data.cargo_volume_cbm|default:'' }}" placeholder="Optional">
+            </div>
+
+            <div class="col-md-4">
+              <div class="p-2 border rounded-3 h-100">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" name="loading_required" id="idLoadingReq" {% if initial_data.loading_required %}checked{% endif %}>
+                  <label class="form-check-label small fw-semibold" for="idLoadingReq">Loading Assistance</label>
+                </div>
+                <div class="text-muted" style="font-size:0.75rem;">Includes loading crew / dock service</div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="p-2 border rounded-3 h-100">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" name="unloading_required" id="idUnloadingReq" {% if initial_data.unloading_required %}checked{% endif %}>
+                  <label class="form-check-label small fw-semibold" for="idUnloadingReq">Unloading Assistance</label>
+                </div>
+                <div class="text-muted" style="font-size:0.75rem;">Includes destination unloading service</div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="p-2 border rounded-3 h-100">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" name="is_fragile" id="idIsFragile" {% if initial_data.is_fragile %}checked{% endif %}>
+                  <label class="form-check-label small fw-semibold" for="idIsFragile">Fragile / Special Care</label>
+                </div>
+                <div class="text-muted" style="font-size:0.75rem;">Adds protective handling protocols</div>
+              </div>
+            </div>
+
+            <div class="col-sm-4">
+              <label class="form-label small fw-semibold">Extra Stops</label>
+              <input type="number" min="0" max="20" name="extra_stops_count" class="form-control font-mono" value="{{ initial_data.extra_stops_count|default:'0' }}">
+            </div>
+            <div class="col-sm-8">
+              <label class="form-label small fw-semibold">Special Handling / Extra Stop Details</label>
+              <input type="text" name="special_handling" class="form-control" value="{{ initial_data.special_handling|default:'' }}" placeholder="e.g. Keep upright, forklift needed, intermediate drop at depot">
+            </div>
+
+            <div class="col-sm-6 col-md-3">
+              <label class="form-label small fw-semibold">Pickup Contact</label>
+              <input type="text" name="pickup_contact_name" class="form-control" value="{{ initial_data.pickup_contact_name|default:'' }}">
+            </div>
+            <div class="col-sm-6 col-md-3">
+              <label class="form-label small fw-semibold">Pickup Phone</label>
+              <input type="text" name="pickup_contact_phone" class="form-control" value="{{ initial_data.pickup_contact_phone|default:'' }}">
+            </div>
+            <div class="col-sm-6 col-md-3">
+              <label class="form-label small fw-semibold">Delivery Contact</label>
+              <input type="text" name="delivery_contact_name" class="form-control" value="{{ initial_data.delivery_contact_name|default:'' }}">
+            </div>
+            <div class="col-sm-6 col-md-3">
+              <label class="form-label small fw-semibold">Delivery Phone</label>
+              <input type="text" name="delivery_contact_phone" class="form-control" value="{{ initial_data.delivery_contact_phone|default:'' }}">
+            </div>
+
+            <div class="col-12">
+              <label class="form-label small fw-semibold">Additional Instructions</label>
+              <textarea name="special_instructions" class="form-control" rows="2" placeholder="Gate timings, dock restrictions, permit instructions...">{{ initial_data.special_instructions|default:'' }}</textarea>
+            </div>
+          </div>
+
+          <div class="mt-4 d-flex flex-wrap justify-content-between gap-2">
+            <button type="submit" name="action" value="save_draft" class="btn btn-outline-secondary btn-sm">
+              <i class="bi bi-bookmark me-1"></i>Save Draft
+            </button>
+            <button type="button" class="btn btn-primary js-wizard-next" data-next-step="2">
+              Continue to Vehicle Selection <i class="bi bi-arrow-right ms-1"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2: Eligible Vehicle Selection & Comparison -->
+      <div class="card js-wizard-panel d-none" data-step="2">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <span><i class="bi bi-truck me-2 text-info"></i>Step 2: Select &amp; Compare Eligible Vehicles</span>
+          <button type="button" id="wizardClearVehicleBtn" class="btn btn-outline-secondary btn-sm">Dispatch Best Match</button>
+        </div>
+        <div class="card-body">
+          <p class="small text-muted mb-2">
+            Only active fleet options compatible with your cargo capacity, goods category, and schedule are displayed.
+          </p>
+          <div id="wizardExcludedVehiclesNote" class="alert alert-secondary small py-2 d-none"></div>
+
+          <div id="wizardCompareBar" class="alert alert-info py-2 px-3 d-none d-flex justify-content-between align-items-center mb-3 small">
+            <span><strong id="wizardCompareCount">0</strong> vehicles selected for comparison.</span>
+            <button type="button" id="wizardOpenCompareBtn" class="btn btn-info btn-sm text-dark fw-semibold">Compare Side-by-Side</button>
+          </div>
+
+          <div id="wizardVehicleGrid" class="row g-3">
+            <div class="col-12 text-center py-4 text-muted small">Loading eligible vehicles...</div>
+          </div>
+
+          <div class="mt-4 d-flex flex-wrap justify-content-between gap-2">
+            <button type="button" class="btn btn-outline-secondary js-wizard-prev" data-prev-step="1">
+              <i class="bi bi-arrow-left me-1"></i>Back
+            </button>
+            <div class="d-flex gap-2">
+              <button type="submit" name="action" value="save_draft" class="btn btn-outline-secondary btn-sm">Save Draft</button>
+              <button type="button" class="btn btn-primary js-wizard-next" data-next-step="3">
+                Choose Delivery Priority <i class="bi bi-arrow-right ms-1"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 3: Delivery Priority & Operational Availability -->
+      <div class="card js-wizard-panel d-none" data-step="3">
+        <div class="card-header">
+          <i class="bi bi-lightning-charge me-2 text-warning"></i>Step 3: Delivery Preference &amp; Operational Feasibility
+        </div>
+        <div class="card-body">
+          <p class="small text-muted mb-3">
+            Priority availability is verified in real time against vehicle capabilities and available compliant drivers in your organization.
+          </p>
+          <div id="wizardPriorityGrid" class="row g-3">
+            <div class="col-12 text-center py-4 text-muted small">Checking delivery schedule capacity...</div>
+          </div>
+
+          <div class="mt-4 d-flex flex-wrap justify-content-between gap-2">
+            <button type="button" class="btn btn-outline-secondary js-wizard-prev" data-prev-step="2">
+              <i class="bi bi-arrow-left me-1"></i>Back
+            </button>
+            <div class="d-flex gap-2">
+              <button type="submit" name="action" value="save_draft" class="btn btn-outline-secondary btn-sm">Save Draft</button>
+              <button type="button" class="btn btn-primary js-wizard-next" data-next-step="4">
+                Review Summary <i class="bi bi-arrow-right ms-1"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 4: Summary, Terms & Confirmation -->
+      <div class="card js-wizard-panel d-none" data-step="4">
+        <div class="card-header">
+          <i class="bi bi-patch-check me-2 text-success"></i>Step 4: Booking Summary &amp; Submission
+        </div>
+        <div class="card-body">
+          <div class="row g-3 mb-3 small">
+            <div class="col-md-6">
+              <div class="p-3 rounded-3 border h-100" style="background: var(--tms-surface-subtle);">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <strong class="text-uppercase" style="font-size:0.75rem;">Route &amp; Schedule</strong>
+                  <button type="button" class="btn btn-link btn-sm p-0 js-summary-edit" data-edit-step="1">Edit</button>
+                </div>
+                <div><strong>Pickup:</strong> <span id="sumPickup">-</span></div>
+                <div><strong>Delivery:</strong> <span id="sumDelivery">-</span></div>
+                <div><strong>Pickup Slot:</strong> <span id="sumPickupDate">-</span></div>
+                <div><strong>Expected Delivery:</strong> <span id="sumExpectedDate">-</span></div>
+                <div><strong>Est. Distance:</strong> <span id="sumDistance">-</span></div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="p-3 rounded-3 border h-100" style="background: var(--tms-surface-subtle);">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <strong class="text-uppercase" style="font-size:0.75rem;">Cargo, Vehicle &amp; Priority</strong>
+                  <button type="button" class="btn btn-link btn-sm p-0 js-summary-edit" data-edit-step="2">Edit Vehicle</button>
+                </div>
+                <div><strong>Cargo:</strong> <span id="sumGoods">-</span></div>
+                <div><strong>Weight / Qty:</strong> <span id="sumWeightQty">-</span></div>
+                <div><strong>Selected Vehicle:</strong> <span id="sumVehicle">-</span></div>
+                <div class="d-flex justify-content-between align-items-center">
+                  <span><strong>Delivery Mode:</strong> <span id="sumPriority">-</span></span>
+                  <button type="button" class="btn btn-link btn-sm p-0 js-summary-edit" data-edit-step="3">Edit</button>
+                </div>
+                <div><strong>Notes:</strong> <span id="sumInstructions">-</span></div>
+                <div class="mt-2 pt-2 border-top fw-bold text-info font-mono">Estimated Total: <span id="sumTotalCost">-</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-3 border mb-3 small" style="background: var(--tms-surface-subtle);">
+            <div class="fw-bold mb-1"><i class="bi bi-file-earmark-text me-1"></i>Booking Terms &amp; Pricing Disclaimer</div>
+            <div class="text-muted" style="white-space: pre-line;">{% if config and config.customer_booking_terms %}{{ config.customer_booking_terms }}{% else %}1. Charges are estimated using active company tariffs and declared shipment metrics.
+2. Final billing may change if actual route distance, waiting time, extra stops, or tolls vary.
+3. Dispatch staff reviews and confirms vehicle assignment before trip start.{% endif %}</div>
+          </div>
+
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" name="terms_accepted" id="idTermsAccepted" value="1" required>
+            <label class="form-check-label small fw-semibold" for="idTermsAccepted">
+              I confirm shipment details are accurate and accept the estimated pricing disclaimer &amp; booking terms.
+            </label>
+          </div>
+
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <button type="button" class="btn btn-outline-secondary js-wizard-prev" data-prev-step="3">
+              <i class="bi bi-arrow-left me-1"></i>Back
+            </button>
+            <div class="d-flex flex-wrap gap-2">
+              <button type="submit" name="action" value="save_draft" class="btn btn-outline-secondary">
+                <i class="bi bi-bookmark me-1"></i>Save Draft
+              </button>
+              <button type="submit" name="action" value="submit" class="btn btn-success px-4">
+                <i class="bi bi-check2-circle me-1"></i>Submit Booking Request
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right Column: Real-Time Authoritative Price Calculator Card -->
+    <div class="col-lg-4">
+      <div class="card sticky-lg-top" style="top: 84px;">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <span class="fw-bold"><i class="bi bi-calculator me-2 text-info"></i>Estimated Cost Breakdown</span>
+          <div class="d-flex align-items-center gap-2">
+            <div id="quoteSpinner" class="spinner-border spinner-border-sm text-info d-none" role="status"></div>
+            <span id="quoteStatusBadge" class="badge bg-info-subtle text-info-emphasis">Estimated Tariff</span>
+          </div>
+        </div>
+        <div class="card-body small">
+          <div id="quoteUnconfiguredAlert" class="alert alert-warning py-2 small d-none">
+            Commercial rate card not yet configured for this company. Dispatch will confirm final pricing after submission.
+          </div>
+
+          <div class="d-flex justify-content-between py-1">
+            <span class="text-muted">Transport Base Cost <span id="quoteMinChargeAppliedTag" class="badge bg-secondary-subtle text-body-secondary d-none">Min Applied</span></span>
+            <span class="font-mono fw-semibold" id="quoteBaseTransport">Rs.0.00</span>
+          </div>
+          <div class="d-flex justify-content-between py-1">
+            <span class="text-muted">Delivery Priority Charge</span>
+            <span class="font-mono" id="quotePrioritySurcharge">Rs.0.00</span>
+          </div>
+          <div class="d-flex justify-content-between py-1">
+            <span class="text-muted">Loading Charges</span>
+            <span class="font-mono" id="quoteLoading">Rs.0.00</span>
+          </div>
+          <div class="d-flex justify-content-between py-1">
+            <span class="text-muted">Unloading Charges</span>
+            <span class="font-mono" id="quoteUnloading">Rs.0.00</span>
+          </div>
+          <div class="d-flex justify-content-between py-1">
+            <span class="text-muted">Fragile Handling</span>
+            <span class="font-mono" id="quoteHandling">Rs.0.00</span>
+          </div>
+          <div class="d-flex justify-content-between py-1">
+            <span class="text-muted">Extra Stop Charges</span>
+            <span class="font-mono" id="quoteExtraStops">Rs.0.00</span>
+          </div>
+          <div class="d-flex justify-content-between py-1">
+            <span class="text-muted">Estimated Tolls</span>
+            <span class="font-mono" id="quoteTolls">Rs.0.00</span>
+          </div>
+          <div id="quoteDiscountRow" class="d-flex justify-content-between py-1 text-success d-none">
+            <span>Bulk Weight Discount</span>
+            <span class="font-mono">-<span id="quoteDiscount">Rs.0.00</span></span>
+          </div>
+
+          <hr class="my-2">
+          <div class="d-flex justify-content-between py-1">
+            <span class="fw-semibold">Subtotal</span>
+            <span class="font-mono fw-semibold" id="quoteSubtotal">Rs.0.00</span>
+          </div>
+          <div class="d-flex justify-content-between py-1">
+            <span class="text-muted">Tax / GST (<span id="quoteTaxRateLabel">0.00</span>%)</span>
+            <span class="font-mono" id="quoteTax">Rs.0.00</span>
+          </div>
+          <hr class="my-2">
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="fw-bold fs-6">Estimated Total</span>
+            <span class="fw-bold fs-5 font-mono text-info" id="quoteEstimatedTotal">Rs.0.00</span>
+          </div>
+          <div class="text-muted mt-2" style="font-size: 0.75rem;">
+            <i class="bi bi-shield-check me-1"></i>Calculated on server via configured rates. Final amount may adjust if actual route KM, waiting time, or tolls differ.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</form>
+
+{% if draft %}
+<form method="post" action="{% url 'dashboard:customer_draft_discard' draft.pk %}" class="mt-2">
+  {% csrf_token %}
+  <button type="submit" class="btn btn-outline-danger btn-sm">
+    <i class="bi bi-trash me-1"></i>Cancel &amp; Discard Draft
+  </button>
+</form>
+{% endif %}
+
+<!-- Vehicle Comparison Modal -->
+<div class="modal fade" id="wizardCompareModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="bi bi-columns-gap me-2 text-info"></i>Vehicle Comparison</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="wizardCompareModalBody"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/customer_booking_wizard.js' %}?v=20261223"></script>
 {% endblock %}

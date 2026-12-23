@@ -15,7 +15,18 @@
           <td class="text-nowrap">{{ fb.created_at|date:"Y-m-d" }}</td>
           <td class="fw-semibold">{{ fb.customer.name }}</td>
           <td><span class="badge bg-light text-dark border">{{ fb.get_feedback_type_display }}</span></td>
-          <td><strong>{{ fb.subject }}</strong><div class="text-muted">{{ fb.message }}</div></td>
+          <td>
+            <strong>{{ fb.subject }}</strong>
+            {% if fb.rating or fb.is_delivery_review %}
+            <div class="d-flex flex-wrap gap-1 my-1">
+              {% if fb.rating %}<span class="badge bg-warning-subtle text-warning-emphasis">Overall: {{ fb.rating }}/5</span>{% endif %}
+              {% if fb.vehicle_condition_rating %}<span class="badge bg-secondary-subtle text-body-secondary">Vehicle: {{ fb.vehicle_condition_rating }}/5</span>{% endif %}
+              {% if fb.driver_behavior_rating %}<span class="badge bg-secondary-subtle text-body-secondary">Driver: {{ fb.driver_behavior_rating }}/5</span>{% endif %}
+              {% if fb.delivery_timing_rating %}<span class="badge bg-secondary-subtle text-body-secondary">Timing: {{ fb.delivery_timing_rating }}/5</span>{% endif %}
+            </div>
+            {% endif %}
+            <div class="text-muted">{{ fb.message }}</div>
+          </td>
           <td><span class="badge bg-info-subtle text-info-emphasis">{{ fb.get_status_display }}</span></td>
           <td style="min-width: 260px;">
             <form method="post" class="d-flex flex-column gap-1">

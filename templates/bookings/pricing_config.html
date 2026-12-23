@@ -1,0 +1,223 @@
+{% extends 'base.html' %}
+{% block title %}Pricing &amp; Priority Rules{% endblock %}
+{% block content %}
+<div class="tms-page-header">
+  <div>
+    <h4 class="tms-page-title"><i class="bi bi-tags-fill text-info"></i>Commercial Pricing, Priority &amp; Cancellation Rules</h4>
+    <div class="small text-muted">Organization-scoped tariffs for <strong>{{ org.name }}</strong> ({{ org.code }}). Customers cannot access this configuration.</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    {% if user.is_super_admin and organizations|length > 1 %}
+    <form method="get" class="d-flex gap-2">
+      <select name="org" class="form-select form-select-sm" onchange="this.form.submit()">
+        {% for o in organizations %}
+          <option value="{{ o.pk }}" {% if o.pk == org.pk %}selected{% endif %}>{{ o.name }}</option>
+        {% endfor %}
+      </select>
+    </form>
+    {% endif %}
+    <a href="{% url 'bookings:list' %}" class="btn btn-outline-secondary btn-sm">Back to Bookings</a>
+  </div>
+</div>
+
+{% if not config %}
+<div class="card mb-4 border-info-subtle">
+  <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+      <h6 class="fw-bold mb-1">No Commercial Rate Card Configured for {{ org.name }}</h6>
+      <p class="small text-muted mb-0">Initialize standard category rates, surcharges, tax rules, and booking terms so customers receive instant estimated quotes.</p>
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="organization" value="{{ org.pk }}">
+      <input type="hidden" name="form_section" value="create_default">
+      <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-magic me-1"></i>Initialize Standard Tariff</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+{% if pending_requests %}
+<div class="card mb-4 border-warning-subtle">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span class="fw-bold"><i class="bi bi-inbox-fill text-warning me-2"></i>Pending Customer Change &amp; Cancellation Requests</span>
+    <span class="badge bg-warning-subtle text-warning-emphasis">{{ pending_requests|length }}</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 small">
+      <thead><tr><th>Booking</th><th>Customer</th><th>Type</th><th>Reason</th><th class="text-end">Action</th></tr></thead>
+      <tbody>
+        {% for cr in pending_requests %}
+        <tr>
+          <td class="fw-bold font-mono">{{ cr.booking.booking_id }}</td>
+          <td>{{ cr.customer.name }}</td>
+          <td>{{ cr.get_request_type_display }}</td>
+          <td>{{ cr.reason|truncatechars:60 }}</td>
+          <td class="text-end"><a href="{% url 'bookings:detail' cr.booking.pk %}" class="btn btn-outline-primary btn-sm py-0">Review on Booking</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<!-- General Tariff, Priority Rules & Cancellation Policy -->
+<div class="card mb-4">
+  <div class="card-header"><i class="bi bi-sliders me-2 text-primary"></i>Tariff Defaults, Delivery Priority &amp; Cancellation Rules</div>
+  <div class="card-body">
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="organization" value="{{ org.pk }}">
+      <input type="hidden" name="form_section" value="general">
+      <div class="row g-3 small">
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Tariff Name</label>
+          <input type="text" name="name" class="form-control form-control-sm" value="{{ config.name|default:'Standard Commercial Tariff' }}" required>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Effective From</label>
+          <input type="date" name="effective_from" class="form-control form-control-sm" value="{{ config.effective_from|date:'Y-m-d'|default:'' }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold">Effective To</label>
+          <input type="date" name="effective_to" class="form-control form-control-sm" value="{{ config.effective_to|date:'Y-m-d'|default:'' }}">
+        </div>
+        <div class="col-md-2 d-flex align-items-end">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="is_active" id="cfgActive" {% if not config or config.is_active %}checked{% endif %}>
+            <label class="form-check-label fw-semibold" for="cfgActive">Active</label>
+          </div>
+        </div>
+
+        <div class="col-12"><hr class="my-1"><strong class="text-info">Fallback Base Rates &amp; Ancillary Charges (Rs.)</strong></div>
+        <div class="col-6 col-md-2"><label class="form-label">Default Base</label><input type="number" step="0.01" min="0" name="default_base_rate" class="form-control form-control-sm font-mono" value="{{ config.default_base_rate|default:'1500.00' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Default / KM</label><input type="number" step="0.01" min="0" name="default_per_km_rate" class="form-control form-control-sm font-mono" value="{{ config.default_per_km_rate|default:'25.00' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Min Charge</label><input type="number" step="0.01" min="0" name="default_min_charge" class="form-control form-control-sm font-mono" value="{{ config.default_min_charge|default:'2000.00' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Loading Fee</label><input type="number" step="0.01" min="0" name="loading_fee" class="form-control form-control-sm font-mono" value="{{ config.loading_fee|default:'300.00' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Unloading Fee</label><input type="number" step="0.01" min="0" name="unloading_fee" class="form-control form-control-sm font-mono" value="{{ config.unloading_fee|default:'300.00' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Fragile Fee</label><input type="number" step="0.01" min="0" name="fragile_handling_fee" class="form-control form-control-sm font-mono" value="{{ config.fragile_handling_fee|default:'250.00' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Waiting / Hr</label><input type="number" step="0.01" min="0" name="waiting_charge_per_hour" class="form-control form-control-sm font-mono" value="{{ config.waiting_charge_per_hour|default:'200.00' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Extra Stop Fee</label><input type="number" step="0.01" min="0" name="extra_stop_charge" class="form-control form-control-sm font-mono" value="{{ config.extra_stop_charge|default:'400.00' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Toll Est / KM</label><input type="number" step="0.01" min="0" name="toll_rate_per_km" class="form-control form-control-sm font-mono" value="{{ config.toll_rate_per_km|default:'1.50' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Tax / GST (%)</label><input type="number" step="0.01" min="0" max="100" name="tax_rate_percent" class="form-control form-control-sm font-mono" value="{{ config.tax_rate_percent|default:'5.00' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Bulk Tons Min</label><input type="number" step="0.01" min="0" name="bulk_weight_threshold_tons" class="form-control form-control-sm font-mono" value="{{ config.bulk_weight_threshold_tons|default:'10.00' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Bulk Disc (%)</label><input type="number" step="0.01" min="0" max="100" name="bulk_discount_percent" class="form-control form-control-sm font-mono" value="{{ config.bulk_discount_percent|default:'0.00' }}"></div>
+
+        <div class="col-12"><hr class="my-1"><strong class="text-info">Delivery Priority Surcharges &amp; Operational Rules</strong></div>
+        <div class="col-6 col-md-2"><label class="form-label">Early Surcharge</label><input type="number" step="0.01" min="0" name="early_delivery_surcharge" class="form-control form-control-sm font-mono" value="{{ config.early_delivery_surcharge|default:'500.00' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Express Surcharge</label><input type="number" step="0.01" min="0" name="express_delivery_surcharge" class="form-control form-control-sm font-mono" value="{{ config.express_delivery_surcharge|default:'1000.00' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Scheduled Surcharge</label><input type="number" step="0.01" min="0" name="scheduled_delivery_surcharge" class="form-control form-control-sm font-mono" value="{{ config.scheduled_delivery_surcharge|default:'200.00' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Std Speed (km/h)</label><input type="number" min="15" name="standard_avg_speed_kmph" class="form-control form-control-sm font-mono" value="{{ config.standard_avg_speed_kmph|default:'40' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Early Speed Mult.</label><input type="number" step="0.05" min="1" name="early_speed_multiplier" class="form-control form-control-sm font-mono" value="{{ config.early_speed_multiplier|default:'1.25' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Express Speed Mult.</label><input type="number" step="0.05" min="1" name="express_speed_multiplier" class="form-control form-control-sm font-mono" value="{{ config.express_speed_multiplier|default:'1.45' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Early Lead (hrs)</label><input type="number" min="0" name="early_min_lead_hours" class="form-control form-control-sm font-mono" value="{{ config.early_min_lead_hours|default:'6' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Express Lead (hrs)</label><input type="number" min="0" name="express_min_lead_hours" class="form-control form-control-sm font-mono" value="{{ config.express_min_lead_hours|default:'3' }}"></div>
+        <div class="col-md-4 d-flex align-items-end">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="require_available_driver_for_priority" id="cfgReqDrv" {% if not config or config.require_available_driver_for_priority %}checked{% endif %}>
+            <label class="form-check-label" for="cfgReqDrv">Require Available Compliant Driver for Early/Express</label>
+          </div>
+        </div>
+
+        <div class="col-12"><hr class="my-1"><strong class="text-info">Cancellation Fees &amp; Customer Terms</strong></div>
+        <div class="col-6 col-md-2"><label class="form-label">Free Cancel (hrs)</label><input type="number" min="0" name="free_cancellation_hours" class="form-control form-control-sm font-mono" value="{{ config.free_cancellation_hours|default:'24' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Pending Cancel Fee</label><input type="number" step="0.01" min="0" name="pending_cancellation_fee" class="form-control form-control-sm font-mono" value="{{ config.pending_cancellation_fee|default:'0.00' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label">Confirmed Cancel Fee</label><input type="number" step="0.01" min="0" name="confirmed_cancellation_fee" class="form-control form-control-sm font-mono" value="{{ config.confirmed_cancellation_fee|default:'500.00' }}"></div>
+        <div class="col-md-6"></div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Cancellation Policy Text</label>
+          <textarea name="cancellation_policy_text" class="form-control form-control-sm" rows="3">{{ config.cancellation_policy_text|default:'Pending bookings may be cancelled directly. Confirmed or assigned bookings require dispatch approval and may incur the configured cancellation charge.' }}</textarea>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Customer Booking Terms &amp; Conditions</label>
+          <textarea name="customer_booking_terms" class="form-control form-control-sm" rows="3">{{ config.customer_booking_terms|default:'1. Displayed charges are estimated based on configured rates, declared weight, and route distance.' }}</textarea>
+        </div>
+      </div>
+      <div class="mt-3">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Save General Rules</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Vehicle Category Rates -->
+{% if config %}
+<div class="card mb-4">
+  <div class="card-header"><i class="bi bi-grid-3x3-gap me-2 text-primary"></i>Vehicle Category Rate Matrix</div>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="organization" value="{{ org.pk }}">
+    <input type="hidden" name="form_section" value="category_rates">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0 small">
+        <thead><tr><th>Vehicle Type</th><th>Base Rate (Rs.)</th><th>Rate / KM (Rs.)</th><th>Min Charge (Rs.)</th><th>Loading (Rs.)</th><th>Unloading (Rs.)</th><th>Active</th></tr></thead>
+        <tbody>
+          {% for code, label, cr in category_rows %}
+          <tr>
+            <td class="fw-semibold">{{ label }}</td>
+            <td><input type="number" step="0.01" min="0" name="cat_{{ code }}_base_rate" class="form-control form-control-sm font-mono" value="{{ cr.base_rate|default:config.default_base_rate }}"></td>
+            <td><input type="number" step="0.01" min="0" name="cat_{{ code }}_per_km_rate" class="form-control form-control-sm font-mono" value="{{ cr.per_km_rate|default:config.default_per_km_rate }}"></td>
+            <td><input type="number" step="0.01" min="0" name="cat_{{ code }}_min_charge" class="form-control form-control-sm font-mono" value="{{ cr.min_booking_charge|default:config.default_min_charge }}"></td>
+            <td><input type="number" step="0.01" min="0" name="cat_{{ code }}_loading" class="form-control form-control-sm font-mono" value="{{ cr.loading_charge|default:config.loading_fee }}"></td>
+            <td><input type="number" step="0.01" min="0" name="cat_{{ code }}_unloading" class="form-control form-control-sm font-mono" value="{{ cr.unloading_charge|default:config.unloading_fee }}"></td>
+            <td><input type="checkbox" class="form-check-input" name="cat_{{ code }}_active" {% if not cr or cr.is_active %}checked{% endif %}></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="card-footer">
+      <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Save Category Rates</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+<!-- Individual Vehicle Overrides & Capabilities -->
+<div class="card">
+  <div class="card-header"><i class="bi bi-truck-flatbed me-2 text-primary"></i>Individual Vehicle Pricing Overrides &amp; Booking Capabilities</div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 small">
+      <thead><tr><th>Vehicle</th><th>Body Type &amp; Volume</th><th>Suitable Goods</th><th>Base / KM / Min Override</th><th>Priority Support</th><th class="text-end">Save</th></tr></thead>
+      <tbody>
+        {% for v in vehicles %}
+        <tr>
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="organization" value="{{ org.pk }}">
+            <input type="hidden" name="form_section" value="vehicle_override">
+            <input type="hidden" name="vehicle_id" value="{{ v.pk }}">
+            <td>
+              <div class="fw-bold font-mono">{{ v.registration_number }}</div>
+              <div class="text-muted">{{ v.name }} ({{ v.capacity_tons }} T)</div>
+            </td>
+            <td style="min-width:150px;">
+              <input type="text" name="body_type" class="form-control form-control-sm mb-1" value="{{ v.body_type }}" placeholder="Body type">
+              <input type="number" step="0.01" min="0" name="cargo_volume_cbm" class="form-control form-control-sm font-mono" value="{{ v.cargo_volume_cbm|default:'' }}" placeholder="CBM">
+            </td>
+            <td style="min-width:150px;">
+              <input type="text" name="suitable_goods_categories" class="form-control form-control-sm" value="{{ v.suitable_goods_categories }}" placeholder="general,fmcg,pharma">
+            </td>
+            <td style="min-width:210px;">
+              <div class="d-flex gap-1">
+                <input type="number" step="0.01" min="0" name="base_rate_override" class="form-control form-control-sm font-mono" value="{{ v.base_rate_override|default:'' }}" placeholder="Base">
+                <input type="number" step="0.01" min="0" name="per_km_rate_override" class="form-control form-control-sm font-mono" value="{{ v.per_km_rate_override|default:'' }}" placeholder="/KM">
+                <input type="number" step="0.01" min="0" name="min_charge_override" class="form-control form-control-sm font-mono" value="{{ v.min_charge_override|default:'' }}" placeholder="Min">
+              </div>
+            </td>
+            <td>
+              <label class="d-block"><input type="checkbox" class="form-check-input me-1" name="supports_early_delivery" {% if v.supports_early_delivery %}checked{% endif %}>Early</label>
+              <label class="d-block"><input type="checkbox" class="form-check-input me-1" name="supports_express_delivery" {% if v.supports_express_delivery %}checked{% endif %}>Express</label>
+            </td>
+            <td class="text-end"><button type="submit" class="btn btn-outline-primary btn-sm">Update</button></td>
+          </form>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-center py-3 text-muted">No vehicles found in this organization.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

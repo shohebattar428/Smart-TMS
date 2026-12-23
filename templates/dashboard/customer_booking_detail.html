@@ -2,53 +2,138 @@
 {% block title %}Booking {{ booking.booking_id }}{% endblock %}
 {% block content %}
 <div class="tms-page-header">
-  <h4 class="tms-page-title font-mono">Booking {{ booking.booking_id }} <span class="badge bg-primary ms-2">{{ booking.get_status_display }}</span></h4>
-  <div class="d-flex gap-2">
-    <a href="{% url 'dashboard:customer_booking_document' booking.pk %}" target="_blank" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-earmark-text me-1"></i>Booking / LR Document</a>
+  <div>
+    <h4 class="tms-page-title font-mono">
+      Booking {{ booking.booking_id }}
+      <span class="badge bg-primary ms-2">{{ booking.get_status_display }}</span>
+      <span class="badge bg-info-subtle text-info-emphasis ms-1">{{ booking.get_delivery_priority_display }}</span>
+    </h4>
+    <div class="small text-muted">
+      Booked: {{ booking.booking_date }}{% if booking.pickup_date %} | Pickup: {{ booking.pickup_date }}{% endif %}{% if booking.pickup_time_slot %} ({{ booking.pickup_time_slot }}){% endif %}
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'dashboard:customer_booking_repeat' booking.pk %}" class="btn btn-outline-info btn-sm">
+      <i class="bi bi-arrow-repeat me-1"></i>Repeat Booking
+    </a>
+    {% if can_direct_edit or can_request_change %}
+      <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#customerModifyModal">
+        <i class="bi bi-pencil-square me-1"></i>{% if can_direct_edit %}Modify Booking{% else %}Request Change{% endif %}
+      </button>
+    {% endif %}
+    {% if cancel_state.mode == 'direct' or cancel_state.mode == 'request' %}
+      <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#customerCancelModal">
+        <i class="bi bi-x-circle me-1"></i>{% if cancel_state.mode == 'direct' %}Cancel Booking{% else %}Request Cancellation{% endif %}
+      </button>
+    {% endif %}
+    <a href="{% url 'dashboard:customer_booking_document' booking.pk %}" target="_blank" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-file-earmark-text me-1"></i>LR / Summary
+    </a>
     <a href="{% url 'dashboard:customer_bookings_list' %}" class="btn btn-outline-secondary btn-sm">Back</a>
   </div>
 </div>
 
-<!-- Shipment Stepper -->
+{% if is_delayed %}
+<div class="alert alert-warning d-flex align-items-center gap-2 small mb-3">
+  <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+  <div>
+    <strong>Schedule Delay Notice:</strong> Your active trip has passed its scheduled expected arrival window. Track live progress below or contact dispatch for an updated ETA.
+  </div>
+</div>
+{% endif %}
+
+<!-- Truthful Booking & Trip Lifecycle Timeline -->
 <div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-diagram-3 me-2 text-info"></i>Shipment Lifecycle Timeline</span>
+    {% if booking.estimated_delivery_at %}
+      <span class="small text-muted">Est. Delivery: <strong class="text-body">{{ booking.estimated_delivery_at|date:"d M Y, h:i A" }}</strong></span>
+    {% endif %}
+  </div>
   <div class="card-body py-3">
     <div class="tms-stepper">
-      <div class="tms-step {% if booking.status != 'cancelled' %}done{% endif %}">
-        <div class="tms-step-dot"><i class="bi bi-journal-check"></i></div>
-        <div>Requested</div>
+      {% for st in timeline %}
+      <div class="tms-step {% if st.state == 'done' %}done{% elif st.state == 'active' %}active{% endif %}">
+        <div class="tms-step-dot"><i class="bi {{ st.icon }}"></i></div>
+        <div class="fw-semibold">{{ st.label }}</div>
+        <div class="text-muted" style="font-size: 0.72rem;">{{ st.meta }}</div>
       </div>
-      <div class="tms-step {% if booking.status in 'confirmed,vehicle_assigned,in_transit,delivered' %}done{% endif %}">
-        <div class="tms-step-dot"><i class="bi bi-truck"></i></div>
-        <div>Dispatched</div>
-      </div>
-      <div class="tms-step {% if booking.status == 'in_transit' %}active{% elif booking.status == 'delivered' %}done{% endif %}">
-        <div class="tms-step-dot"><i class="bi bi-signpost-split"></i></div>
-        <div>In Transit</div>
-      </div>
-      <div class="tms-step {% if booking.status == 'delivered' %}done{% endif %}">
-        <div class="tms-step-dot"><i class="bi bi-patch-check-fill"></i></div>
-        <div>Delivered</div>
-      </div>
+      {% endfor %}
     </div>
   </div>
 </div>
 
 <div class="row g-3">
   <div class="col-lg-8">
+    <!-- Route, Cargo & Pricing Breakdown -->
     <div class="card mb-3">
-      <div class="card-header">Shipment Details</div>
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Route, Cargo &amp; Cost Breakdown</span>
+        <span class="badge bg-info-subtle text-info-emphasis">{% if booking.pricing_is_estimated %}Estimated Tariff{% else %}Finalized{% endif %}</span>
+      </div>
       <div class="card-body small">
-        <div class="row g-2">
-          <div class="col-md-6"><strong>Pickup:</strong> {{ booking.pickup_address }}</div>
-          <div class="col-md-6"><strong>Delivery:</strong> {{ booking.delivery_address }}</div>
-          <div class="col-md-6"><strong>Material:</strong> {{ booking.material_description }} ({{ booking.weight }} {{ booking.weight_unit }}, Qty: {{ booking.quantity }})</div>
-          <div class="col-md-6"><strong>Expected Delivery:</strong> {{ booking.expected_delivery_date|default:"-" }}</div>
-          <div class="col-md-6"><strong>Vehicle:</strong> <span class="font-mono">{{ booking.assigned_vehicle.registration_number|default:"Pending assignment" }}</span></div>
-          <div class="col-md-6"><strong>Driver:</strong> {% if booking.assigned_driver %}{{ booking.assigned_driver.full_name }} ({{ booking.assigned_driver.phone }}){% else %}Pending assignment{% endif %}</div>
-          <div class="col-md-3"><strong>Total Charges:</strong> <span class="font-mono">Rs.{{ booking.total_charges }}</span></div>
-          <div class="col-md-3"><strong>Paid / Advance:</strong> <span class="font-mono text-success">Rs.{{ booking.advance_amount }}</span></div>
-          <div class="col-md-3"><strong>Balance:</strong> <span class="font-mono fw-bold text-danger">Rs.{{ booking.remaining_balance }}</span></div>
-          <div class="col-md-3"><strong>Payment Status:</strong> <span class="badge bg-secondary-subtle text-dark">{{ booking.payment_status_label }}</span></div>
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <strong>Pickup:</strong> {{ booking.pickup_address }}
+            {% if booking.pickup_contact_name or booking.pickup_contact_phone %}
+              <div class="text-muted">Contact: {{ booking.pickup_contact_name }} {{ booking.pickup_contact_phone }}</div>
+            {% endif %}
+          </div>
+          <div class="col-md-6">
+            <strong>Delivery:</strong> {{ booking.delivery_address }}
+            {% if booking.delivery_contact_name or booking.delivery_contact_phone %}
+              <div class="text-muted">Contact: {{ booking.delivery_contact_name }} {{ booking.delivery_contact_phone }}</div>
+            {% endif %}
+          </div>
+          <div class="col-md-6">
+            <strong>Material:</strong> {{ booking.material_description }} ({{ booking.get_goods_category_display }})
+            <div class="text-muted">{{ booking.weight }} {{ booking.weight_unit }} | Qty: {{ booking.quantity }}{% if booking.cargo_volume_cbm %} | {{ booking.cargo_volume_cbm }} CBM{% endif %}</div>
+          </div>
+          <div class="col-md-6">
+            <strong>Distance &amp; Expected Date:</strong> {{ booking.estimated_distance_km|default:"-" }} KM | {{ booking.expected_delivery_date|default:"-" }}
+            <div class="text-muted">
+              {% if booking.is_fragile %}<span class="badge bg-warning-subtle text-warning-emphasis me-1">Fragile</span>{% endif %}
+              {% if booking.loading_required %}<span class="badge bg-secondary-subtle text-body-secondary me-1">Loading</span>{% endif %}
+              {% if booking.unloading_required %}<span class="badge bg-secondary-subtle text-body-secondary me-1">Unloading</span>{% endif %}
+              {% if booking.extra_stops_count %}<span class="badge bg-secondary-subtle text-body-secondary">+{{ booking.extra_stops_count }} Extra Stops</span>{% endif %}
+            </div>
+          </div>
+          <div class="col-md-6">
+            <strong>Vehicle:</strong>
+            {% if booking.assigned_vehicle %}
+              <span class="font-mono">{{ booking.assigned_vehicle.registration_number }}</span> ({{ booking.assigned_vehicle.name }})
+            {% elif booking.requested_vehicle %}
+              Preferred: {{ booking.requested_vehicle.name }} (Pending dispatch assignment)
+            {% else %}
+              Pending dispatch assignment
+            {% endif %}
+          </div>
+          <div class="col-md-6">
+            <strong>Driver:</strong>
+            {% if booking.assigned_driver %}
+              {{ booking.assigned_driver.full_name }} ({{ booking.assigned_driver.phone }})
+            {% else %}
+              Pending assignment
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="p-3 rounded-3 border" style="background: var(--tms-surface-subtle);">
+          <div class="row g-2">
+            <div class="col-6 col-md-4"><span class="text-muted">Transport Base:</span> <strong class="font-mono">Rs.{{ booking.transport_charges }}</strong></div>
+            <div class="col-6 col-md-4"><span class="text-muted">Priority Surcharge:</span> <strong class="font-mono">Rs.{{ booking.priority_surcharge }}</strong></div>
+            <div class="col-6 col-md-4"><span class="text-muted">Loading / Unloading:</span> <strong class="font-mono">Rs.{{ booking.loading_unloading_total }}</strong></div>
+            <div class="col-6 col-md-4"><span class="text-muted">Handling / Extra Stops:</span> <strong class="font-mono">Rs.{{ booking.handling_charges }} / Rs.{{ booking.extra_stop_charges }}</strong></div>
+            <div class="col-6 col-md-4"><span class="text-muted">Est. Tolls / Waiting:</span> <strong class="font-mono">Rs.{{ booking.estimated_toll_charges }} / Rs.{{ booking.waiting_charges }}</strong></div>
+            <div class="col-6 col-md-4"><span class="text-muted">Tax / Discount:</span> <strong class="font-mono">Rs.{{ booking.tax_amount }} / -Rs.{{ booking.discount_amount }}</strong></div>
+          </div>
+          <hr class="my-2">
+          <div class="row g-2 align-items-center">
+            <div class="col-sm-3"><strong>Total:</strong> <span class="font-mono fw-bold text-info">Rs.{{ booking.total_charges }}</span></div>
+            <div class="col-sm-3"><strong>Paid:</strong> <span class="font-mono text-success">Rs.{{ booking.advance_amount }}</span></div>
+            <div class="col-sm-3"><strong>Balance:</strong> <span class="font-mono fw-bold text-danger">Rs.{{ booking.remaining_balance }}</span></div>
+            <div class="col-sm-3 text-sm-end"><span class="badge bg-secondary-subtle text-body">{{ booking.payment_status_label }}</span></div>
+          </div>
         </div>
       </div>
     </div>
@@ -102,6 +187,7 @@
     </div>
     {% endif %}
 
+    <!-- Live Shipment Map -->
     <div class="card mb-3 overflow-hidden">
       <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-map me-1 text-primary"></i>Live Shipment Map</span>
@@ -114,7 +200,8 @@
       </div>
     </div>
 
-    <div class="card">
+    <!-- Trip Updates & Proof -->
+    <div class="card mb-3">
       <div class="card-header">Trip Updates &amp; Delivery Confirmation</div>
       <div class="card-body">
         {% for t in trips %}
@@ -130,10 +217,17 @@
             {% if t.delivery_proof or t.customer_signature %}
               <div class="row g-2 mt-2">
                 {% if t.delivery_proof %}
-                  <div class="col-6"><div class="small fw-semibold">Delivery Proof</div><img src="{% url 'secure_media' 'trip' t.pk 'delivery_proof' %}" class="img-fluid rounded border" style="max-height: 150px;"></div>
+                  <div class="col-6">
+                    <div class="small fw-semibold mb-1">Delivery Proof</div>
+                    <a href="{% url 'secure_media' 'trip' t.pk 'delivery_proof' %}?download=1" class="small d-inline-block mb-1">Download Proof</a>
+                    <img src="{% url 'secure_media' 'trip' t.pk 'delivery_proof' %}" class="img-fluid rounded border d-block" style="max-height: 150px;">
+                  </div>
                 {% endif %}
                 {% if t.customer_signature %}
-                  <div class="col-6"><div class="small fw-semibold">Signature</div><img src="{% url 'secure_media' 'trip' t.pk 'customer_signature' %}" class="img-fluid rounded border bg-white p-1" style="max-height: 150px;"></div>
+                  <div class="col-6">
+                    <div class="small fw-semibold mb-1">Signature</div>
+                    <img src="{% url 'secure_media' 'trip' t.pk 'customer_signature' %}" class="img-fluid rounded border bg-white p-1 d-block" style="max-height: 150px;">
+                  </div>
                 {% endif %}
               </div>
             {% endif %}
@@ -143,19 +237,122 @@
         {% endfor %}
       </div>
     </div>
+
+    <!-- Completed Delivery Multi-Aspect Feedback -->
+    {% if booking.status == 'delivered' %}
+    <div class="card mb-3">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-star-fill text-warning me-2"></i>Rate Your Delivery Experience</span>
+        {% if existing_review %}<span class="badge bg-success-subtle text-success-emphasis">Review Submitted</span>{% endif %}
+      </div>
+      <div class="card-body">
+        <form method="post" action="{% url 'dashboard:customer_booking_delivery_review' booking.pk %}">
+          {% csrf_token %}
+          {% if existing_review %}<input type="hidden" name="allow_update" value="1">{% endif %}
+          <div class="row g-2 small mb-2">
+            <div class="col-6 col-md-3">
+              <label class="form-label fw-semibold">Overall (1-5)</label>
+              <select name="rating" class="form-select form-select-sm" required>
+                {% for s in "54321" %}<option value="{{ s }}" {% if existing_review and existing_review.rating|stringformat:"s" == s %}selected{% endif %}>{{ s }} Stars</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label fw-semibold">Vehicle Condition</label>
+              <select name="vehicle_condition_rating" class="form-select form-select-sm" required>
+                {% for s in "54321" %}<option value="{{ s }}" {% if existing_review and existing_review.vehicle_condition_rating|stringformat:"s" == s %}selected{% endif %}>{{ s }} Stars</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label fw-semibold">Driver Behavior</label>
+              <select name="driver_behavior_rating" class="form-select form-select-sm" required>
+                {% for s in "54321" %}<option value="{{ s }}" {% if existing_review and existing_review.driver_behavior_rating|stringformat:"s" == s %}selected{% endif %}>{{ s }} Stars</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label fw-semibold">Delivery Timing</label>
+              <select name="delivery_timing_rating" class="form-select form-select-sm" required>
+                {% for s in "54321" %}<option value="{{ s }}" {% if existing_review and existing_review.delivery_timing_rating|stringformat:"s" == s %}selected{% endif %}>{{ s }} Stars</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          <textarea name="message" class="form-control form-control-sm mb-2" rows="2" required placeholder="Share feedback about delivery timing, vehicle cleanliness, and driver conduct...">{{ existing_review.message|default:'' }}</textarea>
+          <button type="submit" class="btn btn-primary btn-sm">
+            {% if existing_review %}Update Delivery Review{% else %}Submit Delivery Review{% endif %}
+          </button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
   </div>
 
+  <!-- Right Column: QR, Documents, Change Requests, Invoices, Payments -->
   <div class="col-lg-4">
     <div class="card text-center mb-3">
       <div class="card-header">QR Tracking Code</div>
       <div class="card-body">
         <div class="d-inline-block p-2 bg-white rounded-3 mb-2">
-          <img src="{% url 'bookings:qr_code' booking.pk %}" alt="QR Code" class="img-fluid" style="max-width: 170px;">
+          <img src="{% url 'bookings:qr_code' booking.pk %}" alt="QR Code" class="img-fluid" style="max-width: 160px;">
         </div>
         <div class="small text-muted mb-2">Token: <code>{{ booking.tracking_token }}</code></div>
         <a href="{% url 'bookings:track' booking.tracking_token %}" class="btn btn-outline-primary btn-sm">Open Public Tracker</a>
       </div>
     </div>
+
+    <!-- Supporting Documents (Private Signed Cloudinary / Secure Media) -->
+    <div class="card mb-3">
+      <div class="card-header">Supporting Documents</div>
+      <div class="card-body small">
+        <ul class="list-group list-group-flush mb-3">
+          {% for doc in documents %}
+          <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+            <div>
+              <div class="fw-semibold">{{ doc.title }}</div>
+              <div class="text-muted">{{ doc.get_doc_type_display }} &middot; {{ doc.created_at|date:"d M Y" }}</div>
+            </div>
+            <a href="{% url 'secure_media' 'booking_doc' doc.pk 'file' %}?download=1" class="btn btn-outline-primary btn-sm py-0">Download</a>
+          </li>
+          {% empty %}
+          <li class="list-group-item px-0 text-muted">No supporting documents uploaded yet.</li>
+          {% endfor %}
+        </ul>
+
+        {% if booking.status != 'cancelled' %}
+        <form method="post" action="{% url 'dashboard:customer_booking_upload_document' booking.pk %}" enctype="multipart/form-data">
+          {% csrf_token %}
+          <div class="mb-2">
+            <input type="text" name="title" class="form-control form-control-sm" placeholder="Document Title (e.g. Packing List)" required>
+          </div>
+          <div class="mb-2">
+            <select name="doc_type" class="form-select form-select-sm">
+              {% for val, lbl in doc_type_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="mb-2">
+            <input type="file" name="file" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png,.webp" required>
+          </div>
+          <button type="submit" class="btn btn-outline-info btn-sm w-100"><i class="bi bi-upload me-1"></i>Upload Document</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if change_requests %}
+    <div class="card mb-3">
+      <div class="card-header">Change &amp; Cancellation Requests</div>
+      <ul class="list-group list-group-flush small">
+        {% for cr in change_requests %}
+        <li class="list-group-item">
+          <div class="d-flex justify-content-between align-items-center">
+            <strong>{{ cr.get_request_type_display }}</strong>
+            <span class="badge {% if cr.status == 'approved' %}bg-success-subtle text-success-emphasis{% elif cr.status == 'rejected' %}bg-danger-subtle text-danger{% else %}bg-warning-subtle text-warning-emphasis{% endif %}">{{ cr.get_status_display }}</span>
+          </div>
+          <div class="text-muted mt-1">{{ cr.reason }}</div>
+          {% if cr.staff_remarks %}<div class="mt-1"><strong>Staff:</strong> {{ cr.staff_remarks }}</div>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
 
     {% if invoices %}
     <div class="card mb-3">
@@ -192,6 +389,108 @@
     {% endif %}
   </div>
 </div>
+
+<!-- Modify / Change Request Modal -->
+{% if can_direct_edit or can_request_change %}
+<div class="modal fade" id="customerModifyModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" action="{% url 'dashboard:customer_booking_modify' booking.pk %}">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">{% if can_direct_edit %}Modify Pending Booking{% else %}Request Booking Modification{% endif %}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body small">
+          {% if can_request_change %}
+            <div class="alert alert-info py-2">
+              This booking is already <strong>{{ booking.get_status_display }}</strong>. Submitted changes will be reviewed by dispatch before taking effect.
+            </div>
+          {% endif %}
+          <div class="row g-2">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Pickup Date</label>
+              <input type="date" name="pickup_date" class="form-control form-control-sm" value="{{ booking.pickup_date|default:booking.booking_date|date:'Y-m-d' }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Expected Delivery Date</label>
+              <input type="date" name="expected_delivery_date" class="form-control form-control-sm" value="{{ booking.expected_delivery_date|date:'Y-m-d'|default:'' }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Pickup Address</label>
+              <textarea name="pickup_address" class="form-control form-control-sm" rows="2">{{ booking.pickup_address }}</textarea>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Delivery Address</label>
+              <textarea name="delivery_address" class="form-control form-control-sm" rows="2">{{ booking.delivery_address }}</textarea>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Material Description</label>
+              <input type="text" name="material_description" class="form-control form-control-sm" value="{{ booking.material_description }}">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">Delivery Priority</label>
+              <select name="delivery_priority" class="form-select form-select-sm">
+                {% for val, lbl in priority_choices %}<option value="{{ val }}" {% if booking.delivery_priority == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="col-12 d-flex flex-wrap gap-3 pt-1">
+              <label class="form-check"><input class="form-check-input" type="checkbox" name="loading_required" {% if booking.loading_required %}checked{% endif %}><span class="form-check-label">Loading Required</span></label>
+              <label class="form-check"><input class="form-check-input" type="checkbox" name="unloading_required" {% if booking.unloading_required %}checked{% endif %}><span class="form-check-label">Unloading Required</span></label>
+              <label class="form-check"><input class="form-check-input" type="checkbox" name="is_fragile" {% if booking.is_fragile %}checked{% endif %}><span class="form-check-label">Fragile Care</span></label>
+            </div>
+            <div class="col-12">
+              <label class="form-label fw-semibold">Special Instructions</label>
+              <textarea name="special_instructions" class="form-control form-control-sm" rows="2">{{ booking.special_instructions }}</textarea>
+            </div>
+            {% if can_request_change %}
+            <div class="col-12">
+              <label class="form-label fw-semibold">Reason for Change Request *</label>
+              <textarea name="reason" class="form-control form-control-sm" rows="2" required placeholder="Explain why you need these changes..."></textarea>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+          <button type="submit" class="btn btn-primary btn-sm">{% if can_direct_edit %}Save Changes{% else %}Submit Change Request{% endif %}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Cancellation Policy & Cancel Modal -->
+{% if cancel_state.mode == 'direct' or cancel_state.mode == 'request' %}
+<div class="modal fade" id="customerCancelModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" action="{% url 'dashboard:customer_booking_cancel' booking.pk %}">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold text-danger">{% if cancel_state.mode == 'direct' %}Cancel Booking{% else %}Request Cancellation{% endif %}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body small">
+          <div class="alert alert-secondary mb-2">
+            <div class="fw-semibold mb-1">Cancellation Policy</div>
+            <div>{{ cancel_state.policy_text }}</div>
+            <div class="mt-2 fw-bold font-mono">Applicable Cancellation Fee: Rs.{{ cancel_state.applicable_fee }}</div>
+          </div>
+          <p class="text-muted mb-2">{{ cancel_state.reason }}</p>
+          <label class="form-label fw-semibold">Reason for Cancellation *</label>
+          <textarea name="cancellation_reason" class="form-control form-control-sm" rows="3" required placeholder="Please let us know why you need to cancel..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Keep Booking</button>
+          <button type="submit" class="btn btn-danger btn-sm">{% if cancel_state.mode == 'direct' %}Confirm Cancellation{% else %}Submit Cancellation Request{% endif %}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}

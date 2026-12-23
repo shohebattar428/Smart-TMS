@@ -24,7 +24,7 @@ from accounts.permissions import (
     scope_queryset_to_org,
 )
 from accounts.utils import log_activity, parse_date_safe, parse_decimal, safe_get_by_pk
-from bookings.models import Booking
+from bookings.models import Booking, BookingDocument
 from customers.models import Customer
 from drivers.models import Driver
 from finance.models import Payment, record_customer_payment_atomic
@@ -253,13 +253,15 @@ def booking_create(request):
 @role_required(*STAFF_ROLES)
 def booking_detail(request, pk):
     booking = get_org_object_or_404(
-        Booking.objects.select_related('customer', 'assigned_vehicle', 'assigned_driver', 'organization', 'branch'),
+        Booking.objects.select_related('customer', 'assigned_vehicle', 'assigned_driver', 'requested_vehicle', 'organization', 'branch'),
         request,
         pk=pk,
     )
     trips = booking.trips.select_related('vehicle', 'driver').order_by('-created_at')
     invoices = booking.invoices.order_by('-invoice_date')
     payments = booking.payments.order_by('-payment_date')
+    change_requests = booking.change_requests.order_by('-created_at')
+    documents = booking.documents.order_by('-created_at')
     available_vehicles = Vehicle.objects.filter(
         organization=booking.organization,
         status=Vehicle.Status.AVAILABLE,
@@ -273,6 +275,9 @@ def booking_detail(request, pk):
         'trips': trips,
         'invoices': invoices,
         'payments': payments,
+        'change_requests': change_requests,
+        'documents': documents,
+        'doc_type_choices': BookingDocument.DocType.choices,
         'available_vehicles': available_vehicles,
         'available_drivers': available_drivers,
     })

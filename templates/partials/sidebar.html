@@ -77,9 +77,14 @@
       {% endif %}
 
       <div class="tms-nav-section">Operations</div>
-      <a class="nav-link {% if request.resolver_match.app_name == 'bookings' %}active{% endif %}" href="{% url 'bookings:list' %}">
+      <a class="nav-link {% if request.resolver_match.app_name == 'bookings' and request.resolver_match.url_name != 'pricing_config' %}active{% endif %}" href="{% url 'bookings:list' %}">
         <i class="bi bi-journal-text"></i> Bookings
       </a>
+      {% if user.effective_role in 'super_admin,admin,transport_manager' %}
+      <a class="nav-link {% if request.resolver_match.url_name == 'pricing_config' %}active{% endif %}" href="{% url 'bookings:pricing_config' %}">
+        <i class="bi bi-tags-fill"></i> Pricing &amp; Priority Rules
+      </a>
+      {% endif %}
       <a class="nav-link {% if request.resolver_match.app_name == 'trips' and request.resolver_match.url_name != 'live_tracking' and request.resolver_match.url_name != 'tracking_history' %}active{% endif %}" href="{% url 'trips:list' %}">
         <i class="bi bi-signpost-split"></i> Trips & Dispatch
       </a>

@@ -6,17 +6,55 @@
   <a href="{% url 'dashboard:customer_booking_create' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> New Booking</a>
 </div>
 
+{% if drafts %}
+<div class="card mb-3 border-info-subtle">
+  <div class="card-header d-flex justify-content-between align-items-center py-2">
+    <span class="small fw-bold"><i class="bi bi-bookmark me-1 text-info"></i>Saved Booking Drafts</span>
+    <span class="badge bg-info-subtle text-info-emphasis">{{ drafts|length }}</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 small">
+      <thead><tr><th>Draft Ref</th><th>Step</th><th>Priority</th><th>Est. Total</th><th>Updated</th><th class="text-end">Actions</th></tr></thead>
+      <tbody>
+        {% for d in drafts %}
+        <tr>
+          <td class="fw-semibold font-mono">{{ d.draft_reference }}</td>
+          <td>Step {{ d.current_step }} / 4</td>
+          <td>{{ d.get_delivery_priority_display }}</td>
+          <td class="font-mono">Rs.{{ d.estimated_total }}</td>
+          <td>{{ d.updated_at|date:"Y-m-d H:i" }}</td>
+          <td class="text-end text-nowrap">
+            <a href="{% url 'dashboard:customer_booking_create' %}?draft={{ d.pk }}" class="btn btn-outline-info btn-sm py-0">Resume</a>
+            <form method="post" action="{% url 'dashboard:customer_draft_discard' d.pk %}" class="d-inline">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-danger btn-sm py-0">Discard</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
 <div class="card mb-3">
   <div class="card-body py-2">
     <form method="get" class="row g-2 align-items-center">
-      <div class="col-md-5"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Booking ID, pickup, delivery, material..."></div>
-      <div class="col-md-4">
+      <div class="col-md-4"><input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Booking ID, pickup, delivery, material..."></div>
+      <div class="col-md-3">
         <select name="status" class="form-select form-select-sm">
           <option value="">All Status</option>
           {% for val, lbl in status_choices %}<option value="{{ val }}" {% if status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
         </select>
       </div>
-      <div class="col-md-3 d-flex gap-2">
+      <div class="col-md-3">
+        <select name="priority" class="form-select form-select-sm">
+          <option value="">All Priorities</option>
+          {% for val, lbl in priority_choices %}<option value="{{ val }}" {% if priority == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
         <button type="submit" class="btn btn-primary btn-sm">Filter</button>
         <a href="{% url 'dashboard:customer_bookings_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
       </div>
@@ -27,23 +65,25 @@
 <div class="card">
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0 small">
-      <thead><tr><th>Booking ID</th><th>Date</th><th>Route</th><th>Material</th><th>Vehicle</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+      <thead><tr><th>Booking ID</th><th>Date</th><th>Route</th><th>Material</th><th>Priority</th><th>Est. Total</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
       <tbody>
         {% for b in page_obj %}
         <tr>
-          <td class="fw-semibold">{{ b.booking_id }}</td>
+          <td class="fw-semibold font-mono">{{ b.booking_id }}</td>
           <td>{{ b.booking_date }}</td>
           <td>{{ b.pickup_address|truncatechars:22 }} &rarr; {{ b.delivery_address|truncatechars:22 }}</td>
           <td>{{ b.material_description }}</td>
-          <td>{{ b.assigned_vehicle.registration_number|default:"Pending" }}</td>
+          <td><span class="badge bg-info-subtle text-info-emphasis">{{ b.get_delivery_priority_display }}</span></td>
+          <td class="font-mono fw-semibold">Rs.{{ b.total_charges }}</td>
           <td><span class="badge bg-primary-subtle text-primary">{{ b.get_status_display }}</span></td>
           <td class="text-end text-nowrap">
             <a href="{% url 'dashboard:customer_booking_detail' b.pk %}" class="btn btn-outline-primary btn-sm">Track</a>
+            <a href="{% url 'dashboard:customer_booking_repeat' b.pk %}" class="btn btn-outline-info btn-sm">Repeat</a>
             <a href="{% url 'dashboard:customer_booking_document' b.pk %}" target="_blank" class="btn btn-outline-secondary btn-sm">Document</a>
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="7">{% include 'partials/empty_state.html' with title="No bookings found" %}</td></tr>
+        <tr><td colspan="8">{% include 'partials/empty_state.html' with title="No bookings found" %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

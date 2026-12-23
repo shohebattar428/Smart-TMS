@@ -39,13 +39,46 @@
             <strong>Delivery:</strong> {{ booking.delivery_address }}
             <div><a target="_blank" href="https://www.google.com/maps/search/?api=1&query={{ booking.delivery_address|urlencode }}" class="small">Open Delivery in Maps</a></div>
           </div>
-          <div class="col-md-6"><strong>Material:</strong> {{ booking.material_description }} ({{ booking.weight }} {{ booking.weight_unit }}, Qty {{ booking.quantity }})</div>
-          <div class="col-md-6"><strong>Est. Distance:</strong> {{ booking.estimated_distance_km|default:"-" }} KM | <strong>Expected Delivery:</strong> {{ booking.expected_delivery_date|default:"-" }}</div>
+          <div class="col-md-6"><strong>Material:</strong> {{ booking.material_description }} ({{ booking.get_goods_category_display }}, {{ booking.weight }} {{ booking.weight_unit }}, Qty {{ booking.quantity }})</div>
+          <div class="col-md-6"><strong>Est. Distance:</strong> {{ booking.estimated_distance_km|default:"-" }} KM | <strong>Expected Delivery:</strong> {{ booking.expected_delivery_date|default:"-" }} | <strong>Priority:</strong> <span class="badge bg-info-subtle text-info-emphasis">{{ booking.get_delivery_priority_display }}</span></div>
+          {% if booking.requested_vehicle %}<div class="col-12"><strong>Customer Preferred Vehicle:</strong> {{ booking.requested_vehicle.registration_number }} ({{ booking.requested_vehicle.name }})</div>{% endif %}
           <div class="col-md-3"><strong>Transport:</strong> Rs.{{ booking.transport_charges }}</div>
           <div class="col-md-3"><strong>Loading/Unloading:</strong> Rs.{{ booking.loading_unloading_total }}</div>
-          <div class="col-md-3"><strong>Total Charges:</strong> Rs.{{ booking.total_charges }}</div>
-          <div class="col-md-3"><strong>Advance / Bal:</strong> Rs.{{ booking.advance_amount }} / Rs.{{ booking.remaining_balance }} <span class="badge bg-info-subtle text-info-emphasis ms-1">{{ booking.payment_status_label }}</span></div>
+          <div class="col-md-3"><strong>Priority / Handling / Stops / Toll:</strong> Rs.{{ booking.priority_surcharge }} / Rs.{{ booking.handling_charges }} / Rs.{{ booking.extra_stop_charges }} / Rs.{{ booking.estimated_toll_charges }}</div>
+          <div class="col-md-3"><strong>Tax / Total Charges:</strong> Rs.{{ booking.tax_amount }} / Rs.{{ booking.total_charges }}</div>
+          <div class="col-12"><strong>Advance / Balance:</strong> Rs.{{ booking.advance_amount }} / Rs.{{ booking.remaining_balance }} <span class="badge bg-info-subtle text-info-emphasis ms-1">{{ booking.payment_status_label }}</span></div>
         </div>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header">Booking Documents</div>
+      <div class="card-body small">
+        <ul class="list-group list-group-flush mb-2">
+          {% for doc in documents %}
+          <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+            <div>
+              <div class="fw-semibold">{{ doc.title }}</div>
+              <div class="text-muted">{{ doc.get_doc_type_display }}</div>
+            </div>
+            <a href="{% url 'secure_media' 'booking_doc' doc.pk 'file' %}?download=1" class="btn btn-outline-primary btn-sm py-0">Download</a>
+          </li>
+          {% empty %}
+          <li class="list-group-item px-0 text-muted">No documents attached yet.</li>
+          {% endfor %}
+        </ul>
+        {% if user.effective_role != 'accountant' %}
+        <form method="post" action="{% url 'bookings:upload_document' booking.pk %}" enctype="multipart/form-data">
+          {% csrf_token %}
+          <input type="text" name="title" class="form-control form-control-sm mb-1" placeholder="Title" required>
+          <select name="doc_type" class="form-select form-select-sm mb-1">
+            {% for val, lbl in doc_type_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+          </select>
+          <input type="file" name="file" class="form-control form-control-sm mb-1" accept=".pdf,.jpg,.jpeg,.png,.webp" required>
+          <label class="form-check mb-2"><input type="checkbox" class="form-check-input" name="is_customer_visible" checked><span class="form-check-label">Visible to Customer</span></label>
+          <button type="submit" class="btn btn-outline-info btn-sm w-100">Upload Document</button>
+        </form>
+        {% endif %}
       </div>
     </div>
 
@@ -91,6 +124,36 @@
       </div>
     </div>
 
+    {% if change_requests %}
+    <div class="card mb-3 border-warning-subtle">
+      <div class="card-header fw-bold"><i class="bi bi-arrow-left-right me-2 text-warning"></i>Customer Modification &amp; Cancellation Requests</div>
+      <div class="card-body small">
+        {% for cr in change_requests %}
+        <div class="border rounded-3 p-3 mb-2">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <strong>{{ cr.get_request_type_display }} (#{{ cr.pk }})</strong>
+            <span class="badge {% if cr.status == 'approved' %}bg-success-subtle text-success-emphasis{% elif cr.status == 'rejected' %}bg-danger-subtle text-danger{% else %}bg-warning-subtle text-warning-emphasis{% endif %}">{{ cr.get_status_display }}</span>
+          </div>
+          <div class="text-muted mb-2">Reason: {{ cr.reason }}{% if cr.estimated_fee_impact > 0 %} | Fee Impact: Rs.{{ cr.estimated_fee_impact }}{% endif %}</div>
+          {% if cr.requested_changes %}
+            <div class="mb-2 text-muted">Requested Updates: <code>{{ cr.requested_changes }}</code></div>
+          {% endif %}
+          {% if cr.status == 'pending' and user.effective_role != 'accountant' %}
+          <form method="post" action="{% url 'bookings:change_request_action' cr.pk %}" class="d-flex flex-wrap gap-2 align-items-center">
+            {% csrf_token %}
+            <input type="text" name="staff_remarks" class="form-control form-control-sm" style="max-width:260px;" placeholder="Staff remarks">
+            <button type="submit" name="decision" value="approve" class="btn btn-success btn-sm">Approve</button>
+            <button type="submit" name="decision" value="reject" class="btn btn-outline-danger btn-sm">Reject</button>
+          </form>
+          {% elif cr.staff_remarks %}
+            <div><strong>Reviewed Remarks:</strong> {{ cr.staff_remarks }}</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
     <div class="card">
       <div class="card-header">Invoices & Payments</div>
       <div class="table-responsive">
@@ -117,6 +180,37 @@
         </div>
         <div class="small text-muted mb-2">Token: <code>{{ booking.tracking_token }}</code></div>
         <a href="{% url 'bookings:track' booking.tracking_token %}" target="_blank" class="btn btn-outline-primary btn-sm">Open Tracking Page</a>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header">Booking Documents</div>
+      <div class="card-body small">
+        <ul class="list-group list-group-flush mb-2">
+          {% for doc in documents %}
+          <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+            <div>
+              <div class="fw-semibold">{{ doc.title }}</div>
+              <div class="text-muted">{{ doc.get_doc_type_display }}</div>
+            </div>
+            <a href="{% url 'secure_media' 'booking_doc' doc.pk 'file' %}?download=1" class="btn btn-outline-primary btn-sm py-0">Download</a>
+          </li>
+          {% empty %}
+          <li class="list-group-item px-0 text-muted">No documents attached yet.</li>
+          {% endfor %}
+        </ul>
+        {% if user.effective_role != 'accountant' %}
+        <form method="post" action="{% url 'bookings:upload_document' booking.pk %}" enctype="multipart/form-data">
+          {% csrf_token %}
+          <input type="text" name="title" class="form-control form-control-sm mb-1" placeholder="Title" required>
+          <select name="doc_type" class="form-select form-select-sm mb-1">
+            {% for val, lbl in doc_type_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+          </select>
+          <input type="file" name="file" class="form-control form-control-sm mb-1" accept=".pdf,.jpg,.jpeg,.png,.webp" required>
+          <label class="form-check mb-2"><input type="checkbox" class="form-check-input" name="is_customer_visible" checked><span class="form-check-label">Visible to Customer</span></label>
+          <button type="submit" class="btn btn-outline-info btn-sm w-100">Upload Document</button>
+        </form>
+        {% endif %}
       </div>
     </div>
 
